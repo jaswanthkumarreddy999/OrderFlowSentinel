@@ -112,7 +112,9 @@ async def ingest_event(event: OrderEvent):
     _mark_handled(key)
 
     _metrics["total_failures"] += 1
-    _push(_failures, failure.model_dump())
+    failure_record = failure.model_dump()
+    failure_record["recovered"] = None      # unknown until the resolution finishes
+    _push(_failures, failure_record)
 
     # Root-cause analysis
     rc = root_cause_agent.analyse(failure)
@@ -122,6 +124,7 @@ async def ingest_event(event: OrderEvent):
     order_data = _order_data_cache.get(event.order_id, {"order_id": event.order_id})
     resolution = await resolution_engine.resolve(failure, rc, order_data)
     _push(_resolutions, resolution.model_dump())
+    failure_record["recovered"] = resolution.success   # lets the UI show recovered hops
     _push(_incidents, {
         "failure":    failure.model_dump(),
         "root_cause": rc.model_dump(),

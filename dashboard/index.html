@@ -111,6 +111,8 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 .pip.ok  {border-color:#166534;background:#052e16;box-shadow:0 0 10px rgba(34,197,94,.25)}
 .pip.bad {border-color:#dc2626;background:#3f0000;animation:pipblink .7s infinite;box-shadow:0 0 10px rgba(239,68,68,.3)}
 .pip.idle{border-color:#1f3a52;background:#0f1b2d}
+.pip.rec {border-color:#b45309;background:#2d1d05;box-shadow:0 0 10px rgba(245,158,11,.25)}
+.pip.rec .pip-st{color:#fbbf24;font-weight:600}
 @keyframes pipblink{0%,100%{opacity:1}50%{opacity:.6}}
 .pip-icon{font-size:1.3rem}
 .pip-name{font-size:.7rem;font-weight:600;color:#94a3b8}
@@ -676,7 +678,7 @@ async function placeOrder() {
   let sentinelFailure    = null;
 
   if (oid !== '—') {
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 15; attempt++) {
       await new Promise(r => setTimeout(r, 1000));
       const [fData, rData, oData] = await Promise.all([
         api(`/dashboard/failures?limit=50`),
@@ -689,18 +691,20 @@ async function placeOrder() {
       const myFailures   = (fData?.failures  || []).filter(f => f.order_id === oid);
       const myResolutions= (rData?.resolutions|| []).filter(r => r.order_id === oid);
 
+      // Sentinel is still working on a failure (retry back-off, re-route
+      // cooldown, address lookup) — keep polling instead of reporting early
+      if (myFailures.some(f => f.recovered === null)) continue;
+
       if (myFailures.length > 0 || (orderSummary && orderSummary.event_count >= 4)) {
         sentinelFailure    = myFailures[0]    || null;
         sentinelResolution = myResolutions[0] || null;
 
         if (!sentinelFailure) {
           finalStatus = 'completed';   // no failures = success
-        } else if (sentinelResolution) {
-          const r = sentinelResolution;
-          // `success` is set by Sentinel only when the order was actually recovered
-          finalStatus = r.success ? 'auto_fixed' : 'escalated';
         } else {
-          finalStatus = 'failed';
+          // `recovered` is set by Sentinel only when the order was actually
+          // recovered; every failure on the order must be recovered
+          finalStatus = myFailures.every(f => f.recovered === true) ? 'auto_fixed' : 'escalated';
         }
         break;
       }
@@ -816,42 +820,27 @@ function updatePipeline(containerId) {
     // Services in pipeline order — we use this to know what came before/after the fault
     const pipeOrder = ['api_gateway','oms','inventory','payment','provisioning','notification'];
 
-    // Build set of services that had a failure on this specific order
-    const failedServices = new Set(
-      S.failures
-        .filter(f => f.order_id === latest.order_id)
-        .map(f => f.service)
-    );
+    // Failures on this order, split into recovered by Sentinel vs still failed
+    const mine = S.failures.filter(f => f.order_id === latest.order_id);
+    const recovered = new Set(mine.filter(f => f.recovered === true).map(f => f.service));
+    const failed    = new Set(mine.filter(f => f.recovered !== true).map(f => f.service));
+    const touched   = new Set(latest.services_touched || []);
 
-    if (failedServices.size === 0) {
-      // ✅ No failures at all — every service touched is green
-      (latest.services_touched || []).forEach(svc => { pipeState[svc] = 'ok'; });
-    } else {
-      // ❌ There is at least one failure
-      // Find the index of the first failing service in pipeline order
-      const firstFaultIdx = pipeOrder.findIndex(svc => failedServices.has(svc));
-
-      pipeOrder.forEach((svc, idx) => {
-        if (!latest.services_touched || !latest.services_touched.includes(svc)) {
-          // Service not touched at all — stays idle
-          pipeState[svc] = 'idle';
-        } else if (failedServices.has(svc)) {
-          // This service failed — red
-          pipeState[svc] = 'fault';
-        } else if (idx < firstFaultIdx) {
-          // Came before the fault — completed successfully — green
-          pipeState[svc] = 'ok';
-        } else {
-          // Came after the fault — never reached — idle
-          pipeState[svc] = 'idle';
-        }
-      });
-    }
+    // A service is "touched" only if it emitted telemetry, i.e. it actually ran.
+    // So after a recovery (retry / re-route / resubmit) the downstream services
+    // that ran turn green; ones the order never reached stay idle.
+    pipeOrder.forEach(svc => {
+      if (failed.has(svc))         pipeState[svc] = 'fault';
+      else if (recovered.has(svc)) pipeState[svc] = 'recovered';
+      else if (touched.has(svc))   pipeState[svc] = 'ok';
+      else                         pipeState[svc] = 'idle';
+    });
   }
 
   // 3 — overlay any fault active in last 20s
   S.failures.forEach(f => {
-    if (Date.now()/1000 - f.timestamp < 20) pipeState[f.service] = 'fault';
+    // (skip failures Sentinel already recovered — those show as "Recovered")
+    if (f.recovered !== true && Date.now()/1000 - f.timestamp < 20) pipeState[f.service] = 'fault';
   });
 
   // 4 — paint the DOM
@@ -860,9 +849,9 @@ function updatePipeline(containerId) {
     const st   = $(`${containerId}-st-${n.key}`);
     if (!node) return;
     const s = pipeState[n.key];
-    node.className = s === 'fault' ? 'pip bad' : s === 'ok' ? 'pip ok' : 'pip idle';
-    st.textContent  = s === 'fault' ? '⚠ Fault' : s === 'ok' ? '✓ OK' : '○ Idle';
-    st.style.color  = s === 'fault' ? '#f87171' : s === 'ok' ? '#4ade80' : '#374151';
+    node.className = s === 'fault' ? 'pip bad' : s === 'recovered' ? 'pip rec' : s === 'ok' ? 'pip ok' : 'pip idle';
+    st.textContent  = s === 'fault' ? '⚠ Fault' : s === 'recovered' ? '↻ Recovered' : s === 'ok' ? '✓ OK' : '○ Idle';
+    st.style.color  = s === 'fault' ? '#f87171' : s === 'recovered' ? '#fbbf24' : s === 'ok' ? '#4ade80' : '#374151';
   });
 }
 
