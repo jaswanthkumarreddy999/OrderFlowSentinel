@@ -4,288 +4,393 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>OrderFlow Sentinel</title>
+<meta name="description" content="OrderFlow Sentinel — self-healing AI layer for order and API failure resolution. Virtusa Jatayu Season 6, Team Power House."/>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2302F576'/%3E%3Cpath d='M12 4.5l6 2.3v4.5c0 3.8-2.6 6-6 6.9-3.4-.9-6-3.1-6-6.9V6.8l6-2.3z' fill='none' stroke='%2304210F' stroke-width='1.8'/%3E%3Cpath d='m9.3 11.6 1.9 1.9 3.6-3.6' fill='none' stroke='%2304210F' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
 <style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   OrderFlow Sentinel — design tokens
+   Palette inspired by Virtusa's brand: deep navy, signature green, violet.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#0B1020;          /* page */
+  --surface:#121933;     /* panels */
+  --surface-2:#172042;   /* raised / inputs hover */
+  --inset:#0E1430;       /* inputs, wells */
+  --line:#222B4D;        /* borders */
+  --line-2:#2D3863;
+  --text:#E8EBF4;
+  --muted:#9AA3BC;
+  --dim:#5E6888;
+  --brand:#02F576;       /* Virtusa green */
+  --brand-deep:#0BA55A;
+  --brand-ink:#04210F;   /* text on brand */
+  --brand-soft:rgba(2,245,118,.10);
+  --violet:#7B5CFF;      /* Virtusa violet, lifted for dark bg */
+  --violet-soft:rgba(123,92,255,.14);
+  --ok:#22C55E;  --ok-soft:rgba(34,197,94,.12);
+  --bad:#F43F5E; --bad-soft:rgba(244,63,94,.12);
+  --warn:#F59E0B;--warn-soft:rgba(245,158,11,.12);
+  --info:#60A5FA;--info-soft:rgba(96,165,250,.12);
+  --radius:12px;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 8px 24px rgba(3,6,20,.35);
+  --font:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;
+  --display:'Montserrat','Segoe UI',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code',Consolas,monospace;
+}
+
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Segoe UI',sans-serif;background:#0b0f1a;color:#dde3ee;min-height:100vh;display:flex;flex-direction:column}
-code{font-family:'Consolas',monospace;font-size:.88em}
-::-webkit-scrollbar{width:5px;height:5px}
-::-webkit-scrollbar-track{background:#0b0f1a}
-::-webkit-scrollbar-thumb{background:#1f2d40;border-radius:3px}
+html,body{height:100%}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;
+  font-size:14px;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(1200px 500px at 85% -10%,rgba(123,92,255,.10),transparent 60%),
+                   radial-gradient(900px 400px at 10% -20%,rgba(2,245,118,.06),transparent 60%);
+  background-attachment:fixed}
+code{font-family:var(--mono);font-size:.86em}
+button{font-family:inherit}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:8px;border:2px solid var(--bg)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 /* ── topbar ── */
-#topbar{background:#111827;border-bottom:1px solid #1f2d40;padding:0 24px;height:52px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;position:sticky;top:0;z-index:50}
-.brand{font-size:1.05rem;font-weight:700;color:#60a5fa;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
-.brand span{color:#34d399}
-.pill{display:flex;align-items:center;gap:8px;background:#0f1f2e;border:1px solid #1f3a52;padding:4px 14px;border-radius:20px;font-size:.76rem}
-.dot{width:7px;height:7px;border-radius:50%;background:#34d399;animation:blink 1.4s infinite}
-.dot.red{background:#f87171}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
-#cstatus{color:#34d399;font-weight:600}
-#cstatus.dead{color:#f87171}
-#uptime{color:#475569}
+#topbar{background:rgba(11,16,32,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:0 24px;height:60px;
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0;position:sticky;top:0;z-index:50}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--brand),#00C2A8);color:var(--brand-ink);box-shadow:0 0 18px rgba(2,245,118,.25)}
+.brand-mark svg{width:19px;height:19px;stroke:var(--brand-ink);stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.brand-name{font-family:var(--display);font-size:1.02rem;font-weight:700;letter-spacing:.2px;color:var(--text);line-height:1.1}
+.brand-name span{color:var(--brand)}
+.brand-sub{font-size:.7rem;color:var(--dim);letter-spacing:.3px;margin-top:2px}
+.top-right{display:flex;align-items:center;gap:10px}
+.vchip{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);font-size:.72rem;color:var(--muted)}
+.vchip b{font-family:var(--display);color:var(--text);font-weight:700;letter-spacing:.2px}
+.vchip .vdot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--violet-soft);color:var(--violet);font-family:var(--display);font-weight:800;font-size:.7rem}
+.btn-ghost{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:9px;border:1px solid var(--line-2);background:transparent;color:var(--muted);font-size:.76rem;font-weight:600;cursor:pointer;transition:all .15s}
+.btn-ghost:hover{color:var(--bad);border-color:rgba(244,63,94,.45);background:var(--bad-soft)}
+.btn-ghost svg.i{width:15px;height:15px}
+.pill{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line-2);padding:6px 14px;border-radius:999px;font-size:.74rem}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px var(--brand-soft);animation:blink 1.6s infinite}
+.dot.red{background:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.45}}
+#cstatus{color:var(--brand);font-weight:600}
+#cstatus.dead{color:var(--bad)}
+#uptime{color:var(--dim);font-family:var(--mono);font-size:.7rem}
 
 /* ── layout ── */
 #shell{display:flex;flex:1;min-height:0}
 
 /* ── sidebar ── */
-#sidebar{width:200px;background:#111827;border-right:1px solid #1f2d40;flex-shrink:0;padding:12px 0;display:flex;flex-direction:column;gap:1px}
-.nb{display:flex;align-items:center;gap:9px;width:100%;padding:10px 18px;background:none;border:none;color:#94a3b8;font-size:.82rem;font-weight:500;text-align:left;cursor:pointer;border-left:3px solid transparent;transition:all .12s}
-.nb:hover{background:#1a2540;color:#dde3ee}
-.nb.on{background:#1a2d44;color:#60a5fa;border-left-color:#60a5fa}
-.nb .ni{font-size:.95rem;width:18px;text-align:center}
-.nbadge{margin-left:auto;background:#ef4444;color:#fff;font-size:.62rem;font-weight:700;padding:1px 5px;border-radius:8px;display:none}
+#sidebar{width:228px;background:rgba(14,20,48,.6);border-right:1px solid var(--line);flex-shrink:0;padding:16px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:60px;height:calc(100vh - 60px);overflow-y:auto}
+.nav-label{font-size:.62rem;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:1.2px;padding:14px 12px 6px}
+.nav-label:first-child{padding-top:2px}
+.nb{display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;background:none;border:none;border-radius:9px;color:var(--muted);font-size:.82rem;font-weight:500;text-align:left;cursor:pointer;transition:background .12s,color .12s;position:relative}
+.nb:hover{background:var(--surface-2);color:var(--text)}
+.nb.on{background:var(--brand-soft);color:var(--brand);font-weight:600}
+.nb.on::before{content:'';position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--brand)}
+.nb .ni{display:grid;place-items:center;width:18px}
+.nbadge{margin-left:auto;background:var(--bad);color:#fff;font-size:.62rem;font-weight:700;padding:1px 7px;border-radius:999px;display:none}
 .nbadge.show{display:block}
-.sidebar-sep{height:1px;background:#1f2d40;margin:8px 12px}
+.sidebar-sep{display:none}
+.side-foot{margin-top:auto;padding:14px 12px 4px;border-top:1px solid var(--line);font-size:.68rem;color:var(--dim);line-height:1.6}
+.side-foot b{display:block;font-family:var(--display);color:var(--muted);font-size:.72rem;letter-spacing:.2px}
+.side-foot .accent{color:var(--brand)}
 
 /* ── main ── */
-#main{flex:1;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:18px}
+#main{flex:1;overflow-y:auto;padding:26px 30px 40px;display:flex;flex-direction:column;gap:20px;min-width:0}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.page-title{font-family:var(--display);font-size:1.35rem;font-weight:700;letter-spacing:.1px}
+.page-desc{font-size:.82rem;color:var(--muted);margin-top:4px}
+.page-kicker{font-size:.66rem;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:1.4px;margin-bottom:6px}
 .page{display:none;flex-direction:column;gap:18px}
-.page.on{display:flex}
+.page.on{display:flex;animation:pagein .25s ease}
+@keyframes pagein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* ── panel ── */
-.panel{background:#111827;border:1px solid #1f2d40;border-radius:12px;overflow:hidden}
-.ph{padding:13px 18px;border-bottom:1px solid #1f2d40;display:flex;align-items:center;justify-content:space-between}
-.pt{font-size:.85rem;font-weight:700;display:flex;align-items:center;gap:7px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.ph{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pt{font-family:var(--display);font-size:.86rem;font-weight:700;display:flex;align-items:center;gap:9px;letter-spacing:.1px}
+.pt svg.i{color:var(--brand);width:16px;height:16px}
+.ph > span{color:var(--dim)!important}
 .pb{padding:18px}
 .pb.scroll{max-height:400px;overflow-y:auto}
 .pb.nop{padding:0}
 
-/* ── 2-col ── */
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media(max-width:800px){.g2{grid-template-columns:1fr}}
+/* ── grids ── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:980px){.g2{grid-template-columns:1fr}}
 
 /* ── KPI row ── */
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
-.kpi{background:#111827;border:1px solid #1f2d40;border-radius:11px;padding:16px 18px;position:relative;overflow:hidden}
-.kpi::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px}
-.kpi.bl::after{background:#3b82f6}.kpi.re::after{background:#ef4444}.kpi.gr::after{background:#22c55e}.kpi.ye::after{background:#eab308}.kpi.pu::after{background:#a855f7}
-.ki{font-size:1.5rem;margin-bottom:6px}
-.kv{font-size:2rem;font-weight:800;line-height:1}
-.kpi.bl .kv{color:#60a5fa}.kpi.re .kv{color:#f87171}.kpi.gr .kv{color:#4ade80}.kpi.ye .kv{color:#facc15}.kpi.pu .kv{color:#c084fc}
-.kl{font-size:.68rem;color:#64748b;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;opacity:.9}
+.kpi.bl::before{background:var(--info)}.kpi.re::before{background:var(--bad)}.kpi.gr::before{background:var(--brand)}.kpi.ye::before{background:var(--warn)}.kpi.pu::before{background:var(--violet)}
+.ki{display:none}
+.kv{font-family:var(--display);font-size:1.85rem;font-weight:700;line-height:1;letter-spacing:-.5px}
+.kpi.bl .kv{color:var(--text)}.kpi.re .kv{color:var(--bad)}.kpi.gr .kv{color:var(--brand)}.kpi.ye .kv{color:var(--warn)}.kpi.pu .kv{color:var(--violet)}
+.kl{font-size:.68rem;color:var(--muted);margin-top:8px;text-transform:uppercase;letter-spacing:.8px;font-weight:600}
 
 /* ── ORDER FORM ── */
-.order-form{background:#0f1b2d;border:2px solid #1f3a52;border-radius:12px;padding:24px}
-.form-title{font-size:1rem;font-weight:700;color:#60a5fa;margin-bottom:18px;display:flex;align-items:center;gap:8px}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.order-form{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow)}
+.form-title{font-family:var(--display);font-size:1rem;font-weight:700;color:var(--text);margin-bottom:18px;display:flex;align-items:center;gap:9px}
+.form-title svg.i{color:var(--brand)}
+.seg{display:flex;gap:4px;padding:4px;background:var(--inset);border:1px solid var(--line);border-radius:10px;margin-bottom:20px}
+.seg button{flex:1;padding:8px 10px;border:none;border-radius:7px;background:transparent;color:var(--muted);font-weight:600;font-size:.78rem;cursor:pointer;transition:all .15s}
+.seg button.on{background:var(--surface-2);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
 @media(max-width:600px){.form-grid{grid-template-columns:1fr}}
-.field label{display:block;font-size:.72rem;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.field label{display:block;font-size:.68rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:7px}
 .field select,.field input[type="text"],.field input[type="number"]{
-  width:100%;padding:10px 14px;
-  background:#0b0f1a;border:1px solid #1f3a52;
-  border-radius:8px;color:#dde3ee;font-size:.85rem;
-  font-family:'Segoe UI',sans-serif;
-  transition:border-color .15s;outline:none;
-}
-.field select:focus,.field input:focus{border-color:#3b82f6}
-.field select option{background:#111827}
+  width:100%;padding:10px 12px;background:var(--inset)!important;border:1px solid var(--line-2)!important;
+  border-radius:9px!important;color:var(--text)!important;font-size:.84rem!important;font-family:var(--font);
+  transition:border-color .15s,box-shadow .15s;outline:none}
+.field select:hover,.field input:hover{border-color:#3A4677!important}
+.field select:focus,.field input:focus{border-color:var(--brand)!important;box-shadow:0 0 0 3px var(--brand-soft)}
+.field select option{background:var(--surface)}
 .form-addr{grid-column:span 2}
 @media(max-width:600px){.form-addr{grid-column:span 1}}
-.send-btn{
-  width:100%;padding:14px;border:none;border-radius:10px;
-  background:linear-gradient(135deg,#1d4ed8,#2563eb);
-  color:#fff;font-size:.95rem;font-weight:700;cursor:pointer;
-  transition:all .15s;display:flex;align-items:center;justify-content:center;gap:8px;
-}
-.send-btn:hover{background:linear-gradient(135deg,#2563eb,#3b82f6);transform:translateY(-1px)}
+.form-hint{font-size:.74rem;color:var(--dim);margin-top:-8px;margin-bottom:16px;line-height:1.8}
+.send-btn{width:100%;padding:13px;border:none;border-radius:10px;background:var(--brand);color:var(--brand-ink);font-size:.9rem;font-weight:700;
+  cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:8px;letter-spacing:.2px;box-shadow:0 6px 20px rgba(2,245,118,.18)}
+.send-btn:hover{background:#3BFF97;transform:translateY(-1px);box-shadow:0 8px 26px rgba(2,245,118,.28)}
 .send-btn:active{transform:none}
-.send-btn:disabled{background:#1f2d40;color:#475569;cursor:not-allowed;transform:none}
+.send-btn:disabled{background:var(--surface-2);color:var(--dim);cursor:not-allowed;transform:none;box-shadow:none}
 
 /* ── order result box ── */
-.order-result{
-  margin-top:16px;padding:16px;border-radius:10px;
-  border-left:4px solid;font-size:.8rem;line-height:1.7;
-  display:none;
-}
+.order-result{margin-top:16px;padding:16px 18px;border-radius:10px;border:1px solid;font-size:.8rem;line-height:1.75;display:none}
 .order-result.show{display:block}
-.order-result.success{background:#052e16;border-color:#22c55e;color:#bbf7d0}
-.order-result.failure{background:#1a0a0a;border-color:#ef4444;color:#fecaca}
-.order-result.warn{background:#1a1400;border-color:#eab308;color:#fef08a}
+.order-result.success{background:var(--ok-soft);border-color:rgba(34,197,94,.35);color:#C9F5D9}
+.order-result.failure{background:var(--bad-soft);border-color:rgba(244,63,94,.35);color:#FBD0D8}
+.order-result.warn{background:var(--warn-soft);border-color:rgba(245,158,11,.35);color:#FDE7B8}
 .res-line{display:flex;gap:8px;margin-bottom:2px}
-.res-key{color:#64748b;min-width:120px}
+.res-key{color:var(--muted);min-width:120px}
+
+/* ── demo steps ── */
+.steps{list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:2px}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:7px 0;font-size:.8rem;color:var(--muted);line-height:1.5}
+.steps li::before{content:counter(s);flex-shrink:0;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface-2);border:1px solid var(--line-2);color:var(--text);font-size:.68rem;font-weight:700;font-family:var(--display)}
+.steps li b{color:var(--text);font-weight:600}
 
 /* ── pipeline ── */
-.pipeline{display:flex;align-items:center;justify-content:center;gap:6px;padding:20px;flex-wrap:wrap}
-.pip{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 14px;border-radius:10px;background:#0f1b2d;border:2px solid #1f3a52;min-width:90px;transition:all .4s;cursor:default}
-.pip.ok  {border-color:#166534;background:#052e16;box-shadow:0 0 10px rgba(34,197,94,.25)}
-.pip.bad {border-color:#dc2626;background:#3f0000;animation:pipblink .7s infinite;box-shadow:0 0 10px rgba(239,68,68,.3)}
-.pip.idle{border-color:#1f3a52;background:#0f1b2d}
-.pip.rec {border-color:#b45309;background:#2d1d05;box-shadow:0 0 10px rgba(245,158,11,.25)}
-.pip.rec .pip-st{color:#fbbf24;font-weight:600}
-@keyframes pipblink{0%,100%{opacity:1}50%{opacity:.6}}
-.pip-icon{font-size:1.3rem}
-.pip-name{font-size:.7rem;font-weight:600;color:#94a3b8}
-.pip-st  {font-size:.65rem;margin-top:1px}
-.pip.ok  .pip-st{color:#4ade80;font-weight:600}
-.pip.bad .pip-st{color:#f87171;font-weight:600}
-.pip.idle .pip-st{color:#374151}
-.pip-arr{font-size:1rem;color:#374151}
+.pipeline{display:flex;align-items:center;justify-content:center;gap:4px;padding:22px 16px;flex-wrap:wrap}
+.pip{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 10px;border-radius:11px;background:var(--inset);border:1px solid var(--line-2);min-width:96px;transition:all .35s;cursor:default}
+.pip-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--surface-2);color:var(--muted);transition:all .35s}
+.pip-icon svg.i{width:17px;height:17px}
+.pip-name{font-size:.7rem;font-weight:600;color:var(--muted)}
+.pip-st{font-size:.64rem;font-weight:600;color:var(--dim)}
+.pip.ok{border-color:rgba(2,245,118,.40);background:linear-gradient(180deg,rgba(2,245,118,.07),var(--inset))}
+.pip.ok .pip-icon{background:var(--brand-soft);color:var(--brand)}
+.pip.ok .pip-st{color:var(--brand)!important}
+.pip.bad{border-color:rgba(244,63,94,.6);background:linear-gradient(180deg,rgba(244,63,94,.10),var(--inset));animation:pipblink 1.1s infinite}
+.pip.bad .pip-icon{background:var(--bad-soft);color:var(--bad)}
+.pip.bad .pip-st{color:var(--bad)!important}
+.pip.rec{border-color:rgba(245,158,11,.55);background:linear-gradient(180deg,rgba(245,158,11,.10),var(--inset))}
+.pip.rec .pip-icon{background:var(--warn-soft);color:var(--warn)}
+.pip.rec .pip-st{color:var(--warn)!important}
+.pip.idle .pip-st{color:var(--dim)!important}
+@keyframes pipblink{0%,100%{box-shadow:0 0 0 0 rgba(244,63,94,.0)}50%{box-shadow:0 0 0 4px rgba(244,63,94,.18)}}
+.pip-arr{width:16px;height:2px;background:var(--line-2);border-radius:2px;font-size:0;flex-shrink:0}
+/* compact 3×2 grid for the narrow side-panel pipeline */
+#mini-pip{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:18px}
+#mini-pip .pip{min-width:0}
+#mini-pip .pip-arr{display:none}
 
 /* ── fault cards ── */
-.fault-intro{background:#1a0a0a;border:1px solid #7f1d1d;border-radius:10px;padding:14px 18px;font-size:.82rem;color:#fca5a5;line-height:1.6;margin-bottom:4px}
-.fault-intro strong{color:#f87171}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
-.fcard{background:#111827;border:2px solid #1f2d40;border-radius:10px;padding:16px;cursor:pointer;transition:all .15s;text-align:left;width:100%}
-.fcard:hover{border-color:#374151;background:#1a2535;transform:translateY(-1px)}
-.fcard.active{border-color:#ef4444!important;background:#1a0a0a!important}
-.fcard-icon{font-size:1.7rem;margin-bottom:7px}
-.fcard-title{font-size:.85rem;font-weight:700;color:#e2e8f0;margin-bottom:4px}
-.fcard-desc{font-size:.73rem;color:#64748b;line-height:1.5;margin-bottom:8px}
-.fcard-svc{font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:4px;display:inline-block}
-.fs-payment     {background:#2d1b0a;color:#fdba74}
-.fs-inventory   {background:#2d2a0a;color:#fde047}
-.fs-provisioning{background:#261830;color:#d8b4fe}
-.fs-oms         {background:#14302a;color:#6ee7b7}
-.clear-btn{width:100%;padding:13px;background:#052e16;border:2px solid #166534;border-radius:10px;color:#4ade80;font-size:.86rem;font-weight:700;cursor:pointer;transition:all .15s;margin-top:4px}
-.clear-btn:hover{background:#14532d}
+.fault-intro{background:var(--violet-soft);border:1px solid rgba(123,92,255,.35);border-radius:10px;padding:14px 18px;font-size:.82rem;color:#D6CCFF;line-height:1.6}
+.fault-intro strong{color:#fff}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.fcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 16px 14px;cursor:pointer;transition:all .15s;text-align:left;width:100%;color:inherit;box-shadow:var(--shadow)}
+.fcard:hover{border-color:var(--line-2);background:var(--surface-2);transform:translateY(-2px)}
+.fcard.active{border-color:var(--bad)!important;background:linear-gradient(180deg,rgba(244,63,94,.10),var(--surface))!important;box-shadow:0 0 0 3px var(--bad-soft)}
+.fcard-icon{font-size:1.25rem;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--surface-2);margin-bottom:10px}
+.fcard-title{font-family:var(--display);font-size:.84rem;font-weight:700;color:var(--text);margin-bottom:5px}
+.fcard-desc{font-size:.74rem;color:var(--muted);line-height:1.55;margin-bottom:10px}
+.fcard-svc{font-size:.66rem;font-weight:700;padding:3px 9px;border-radius:999px;display:inline-block;letter-spacing:.3px}
+.fs-payment     {background:rgba(251,146,60,.12);color:#FDBA74}
+.fs-inventory   {background:rgba(250,204,21,.12);color:#FDE047}
+.fs-provisioning{background:var(--violet-soft);color:#C4B5FD}
+.fs-oms         {background:rgba(45,212,191,.12);color:#5EEAD4}
+.clear-btn{width:100%;padding:13px;background:var(--brand-soft);border:1px solid rgba(2,245,118,.4);border-radius:10px;color:var(--brand);font-size:.86rem;font-weight:700;cursor:pointer;transition:all .15s}
+.clear-btn:hover{background:rgba(2,245,118,.18)}
 
 /* ── failure cards ── */
-.fc{border-radius:10px;padding:13px 15px;margin-bottom:9px;border-left:4px solid}
-.fc.api{background:#1a0a0a;border-color:#ef4444}
-.fc.delay{background:#1a1400;border-color:#eab308}
-.fc.rej{background:#1a0f00;border-color:#f97316}
+.fc{border-radius:10px;padding:13px 15px;margin-bottom:10px;border:1px solid var(--line);border-left:3px solid;background:var(--inset)}
+.fc.api{border-left-color:var(--bad)}
+.fc.delay{border-left-color:var(--warn)}
+.fc.rej{border-left-color:#FB923C}
 @keyframes fin{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 .fc-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
-.fc-type{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
-.fc.api .fc-type{color:#f87171}.fc.delay .fc-type{color:#facc15}.fc.rej .fc-type{color:#fb923c}
-.fc-time{font-size:.68rem;color:#475569;font-family:Consolas}
-.fc-order{font-size:.78rem;font-weight:600;color:#93c5fd;margin-bottom:4px}
-.fc-svc-tag{display:inline-block;padding:1px 8px;border-radius:4px;background:#1f2d40;color:#94a3b8;font-size:.68rem;margin-bottom:6px}
-.fc-err{font-size:.77rem;color:#e2e8f0;line-height:1.5}
-.fixable-pill{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:10px;background:#052e16;color:#4ade80;font-size:.67rem;font-weight:700}
+.fc-type{font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.8px}
+.fc.api .fc-type{color:var(--bad)}.fc.delay .fc-type{color:var(--warn)}.fc.rej .fc-type{color:#FB923C}
+.fc-time{font-size:.68rem;color:var(--dim);font-family:var(--mono)}
+.fc-order{font-size:.78rem;font-weight:600;color:var(--info);margin-bottom:4px;font-family:var(--mono)}
+.fc-svc-tag{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:.66rem;margin-bottom:6px}
+.fc-err{font-size:.77rem;color:var(--text);line-height:1.55}
+.fixable-pill{display:inline-block;margin-top:7px;padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:.65rem;font-weight:700}
 
 /* ── root cause cards ── */
-.rc{background:#0f1b2d;border:1px solid #1f3a52;border-radius:10px;padding:14px 16px;margin-bottom:9px}
-.rc-top{display:flex;align-items:center;gap:8px;margin-bottom:9px}
-.rc-hop{padding:2px 10px;background:#1e1040;color:#c084fc;border-radius:6px;font-size:.7rem;font-weight:700}
-.rc-oid{font-family:Consolas;font-size:.7rem;color:#475569}
+.rc{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:15px 17px;margin-bottom:10px}
+.rc-top{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.rc-hop{padding:3px 10px;background:var(--violet-soft);color:#C4B5FD;border-radius:999px;font-size:.68rem;font-weight:700}
+.rc-oid{font-family:var(--mono);font-size:.7rem;color:var(--dim)}
 .rc-conf{margin-left:auto;font-size:.72rem;font-weight:800}
-.rc-barw{height:5px;background:#1f2d40;border-radius:3px;margin-bottom:11px;overflow:hidden}
-.rc-bar{height:100%;border-radius:3px;transition:width .5s}
-.rc-lbl{font-size:.68rem;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}
-.rc-cause{font-size:.79rem;color:#e2e8f0;line-height:1.6;margin-bottom:7px}
-.rc-evidence{font-size:.74rem;color:#64748b;line-height:1.6;font-style:italic;margin-bottom:9px}
-.rc-act{display:inline-flex;align-items:center;gap:6px;background:#0c1e3f;color:#60a5fa;padding:4px 12px;border-radius:6px;font-size:.73rem;font-weight:700}
+.rc-barw{height:4px;background:var(--surface-2);border-radius:4px;margin-bottom:12px;overflow:hidden}
+.rc-bar{height:100%;border-radius:4px;transition:width .5s}
+.rc-lbl{font-size:.64rem;color:var(--dim);text-transform:uppercase;letter-spacing:.9px;margin-bottom:3px;font-weight:700}
+.rc-cause{font-size:.8rem;color:var(--text);line-height:1.6;margin-bottom:8px}
+.rc-evidence{font-size:.75rem;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.rc-act{display:inline-flex;align-items:center;gap:6px;background:var(--brand-soft);color:var(--brand);padding:4px 12px;border-radius:999px;font-size:.72rem;font-weight:700}
 
 /* ── resolution cards ── */
-.res{border-radius:10px;padding:13px 15px;margin-bottom:9px;border-left:4px solid}
-.res.auto{background:#052e16;border-color:#22c55e}
-.res.esc{background:#1a0a0a;border-color:#ef4444}
+.res{border-radius:10px;padding:13px 15px;margin-bottom:10px;border:1px solid var(--line);border-left:3px solid;background:var(--inset)}
+.res.auto{border-left-color:var(--brand)}
+.res.esc{border-left-color:var(--bad)}
 .res-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
 .res-title{font-size:.8rem;font-weight:700;display:flex;align-items:center;gap:6px}
-.res.auto .res-title{color:#4ade80}.res.esc .res-title{color:#f87171}
-.res-pill-auto{background:#052e16;color:#4ade80;border:1px solid #166534;padding:2px 9px;border-radius:10px;font-size:.67rem;font-weight:700}
-.res-pill-esc{background:#3f0000;color:#f87171;border:1px solid #7f1d1d;padding:2px 9px;border-radius:10px;font-size:.67rem;font-weight:700}
-.res-oid{font-family:Consolas;font-size:.71rem;color:#60a5fa;margin-bottom:5px}
-.res-desc{font-size:.75rem;color:#94a3b8;line-height:1.6;white-space:pre-wrap}
+.res.auto .res-title{color:var(--brand)}.res.esc .res-title{color:var(--bad)}
+.res-pill-auto{background:var(--brand-soft);color:var(--brand);padding:2px 10px;border-radius:999px;font-size:.64rem;font-weight:700;letter-spacing:.4px}
+.res-pill-esc{background:var(--bad-soft);color:var(--bad);padding:2px 10px;border-radius:999px;font-size:.64rem;font-weight:700;letter-spacing:.4px}
+.res-oid{font-family:var(--mono);font-size:.71rem;color:var(--info);margin-bottom:6px}
+.res-desc{font-size:.75rem;color:var(--muted);line-height:1.65;white-space:pre-wrap;font-family:var(--mono)}
 
 /* ── event feed ── */
-.ev-row{display:grid;grid-template-columns:58px 108px 78px 1fr;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid #1a2535;font-size:.76rem}
+.ev-row{display:grid;grid-template-columns:64px 112px 84px 1fr;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.76rem}
 .ev-row:last-child{border-bottom:none}
-.ev-time{color:#475569;font-family:Consolas}
-.ev-svc{padding:2px 7px;border-radius:5px;font-size:.66rem;font-weight:700;text-align:center}
-.svc-api_gateway{background:#1e3a5f;color:#93c5fd}
-.svc-oms{background:#14302a;color:#6ee7b7}
-.svc-inventory{background:#2d2a0a;color:#fde047}
-.svc-payment{background:#2d1b0a;color:#fdba74}
-.svc-provisioning{background:#261830;color:#d8b4fe}
-.svc-notification{background:#0a2d2d;color:#5eead4}
-.ev-bdg{padding:1px 7px;border-radius:9px;font-size:.63rem;font-weight:700;text-transform:uppercase;text-align:center}
-.eb-ok{background:#052e16;color:#4ade80}
-.eb-err{background:#3f0000;color:#f87171}
-.eb-warn{background:#2d2000;color:#facc15}
-.eb-info{background:#0c1e3f;color:#60a5fa}
-.ev-msg{color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ev-msg .err-txt{color:#f87171}
+.ev-time{color:var(--dim);font-family:var(--mono);font-size:.7rem}
+.ev-svc{padding:3px 8px;border-radius:999px;font-size:.64rem;font-weight:700;text-align:center}
+.svc-api_gateway{background:var(--info-soft);color:#93C5FD}
+.svc-oms{background:rgba(45,212,191,.12);color:#5EEAD4}
+.svc-inventory{background:rgba(250,204,21,.12);color:#FDE047}
+.svc-payment{background:rgba(251,146,60,.12);color:#FDBA74}
+.svc-provisioning{background:var(--violet-soft);color:#C4B5FD}
+.svc-notification{background:var(--brand-soft);color:#86F9BC}
+.ev-bdg{padding:2px 8px;border-radius:999px;font-size:.6rem;font-weight:700;text-transform:uppercase;text-align:center;letter-spacing:.4px}
+.eb-ok{background:var(--ok-soft);color:#4ADE80}
+.eb-err{background:var(--bad-soft);color:#FB7185}
+.eb-warn{background:var(--warn-soft);color:#FBBF24}
+.eb-info{background:var(--info-soft);color:var(--info)}
+.ev-msg{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-msg .err-txt{color:#FB7185}
 
-/* ── orders table ── */
+/* ── tables ── */
 .otbl{width:100%;border-collapse:collapse;font-size:.78rem}
-.otbl th{padding:9px 12px;text-align:left;font-size:.67rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#475569;border-bottom:1px solid #1f2d40;position:sticky;top:0;background:#111827}
-.otbl td{padding:9px 12px;border-bottom:1px solid #1a2535;vertical-align:middle}
+.otbl th{padding:11px 14px;text-align:left;font-size:.64rem;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:var(--dim);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.otbl td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
 .otbl tr:last-child td{border-bottom:none}
-.otbl tr:hover td{background:#0f1b2d}
-.tok{color:#4ade80;font-weight:600}.terr{color:#f87171;font-weight:600}
-.tid{font-family:Consolas;color:#60a5fa;font-size:.74rem}
-.tdim{color:#475569}
-.stag{display:inline-block;padding:1px 5px;border-radius:3px;font-size:.63rem;font-weight:600;margin:1px}
+.otbl tbody tr:hover td{background:rgba(255,255,255,.02)}
+.tok{color:var(--brand);font-weight:600}.terr{color:var(--bad);font-weight:600}
+.tid{font-family:var(--mono);color:var(--info);font-size:.73rem}
+.tdim{color:var(--dim)}
+.stag{display:inline-block;padding:1px 6px;border-radius:999px;font-size:.62rem;font-weight:600;margin:1px}
 
 /* ── feedback ── */
-.stat-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #1a2535}
+.stat-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
 .stat-row:last-child{border-bottom:none}
-.stat-name{min-width:155px;font-size:.79rem;font-weight:600}
-.stat-bg{flex:1;height:7px;background:#1f2d40;border-radius:4px;overflow:hidden}
-.stat-fg{height:100%;border-radius:4px;transition:width .6s}
-.stat-num{min-width:110px;font-size:.73rem;color:#64748b;text-align:right}
+.stat-name{min-width:160px;font-size:.79rem;font-weight:600}
+.stat-bg{flex:1;height:6px;background:var(--surface-2);border-radius:6px;overflow:hidden}
+.stat-fg{height:100%;border-radius:6px;transition:width .6s}
+.stat-num{min-width:110px;font-size:.73rem;color:var(--muted);text-align:right;font-family:var(--mono)}
 
 /* ── empty ── */
-.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;color:#374151;gap:8px}
-.empty .ei{font-size:2.2rem;opacity:.45}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:36px;color:var(--dim);gap:8px}
+.empty .ei{font-size:1.8rem;opacity:.35;filter:grayscale(1)}
 .empty p{font-size:.8rem}
 
 /* ── inject log ── */
-.irow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #1a2535;font-size:.77rem}
+.irow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.77rem}
 .irow:last-child{border-bottom:none}
-/* ── delete btn ── */
-.del-btn{background:none;border:1px solid #374151;border-radius:5px;color:#6b7280;padding:2px 7px;cursor:pointer;font-size:.72rem;transition:all .12s}
-.del-btn:hover{background:#3f0000;border-color:#7f1d1d;color:#f87171}
+.del-btn{background:none;border:1px solid var(--line-2);border-radius:7px;color:var(--dim);padding:3px 8px;cursor:pointer;font-size:.72rem;transition:all .12s}
+.del-btn:hover{background:var(--bad-soft);border-color:rgba(244,63,94,.45);color:var(--bad)}
+
+/* ── market ── */
+.insight{background:var(--inset);border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:10px;padding:16px 20px;margin-bottom:18px}
+.eyebrow{font-size:.64rem;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;font-weight:700}
+
+@media(max-width:820px){
+  #shell{flex-direction:column}
+  #sidebar{width:100%;height:auto;position:static;flex-direction:row;overflow-x:auto;padding:8px 10px;border-right:none;border-bottom:1px solid var(--line)}
+  .nb{width:auto;white-space:nowrap}
+  .nb.on::before,.nav-label,.side-foot{display:none}
+  .brand-sub{display:none}
+  .vchip{display:none}
+  #main{padding:18px 16px 32px}
+}
 </style>
 </head>
 <body>
 
 <!-- topbar -->
-<div id="topbar">
-  <div class="brand">🛡️ OrderFlow <span>Sentinel</span></div>
-  <div style="display:flex;align-items:center;gap:10px">
-    <button onclick="resetAll()" style="padding:5px 14px;background:#3f0000;border:1px solid #7f1d1d;border-radius:8px;color:#f87171;font-size:.76rem;font-weight:600;cursor:pointer" title="Clear all orders, failures and events">🗑️ Clear All Data</button>
+<header id="topbar">
+  <div class="brand">
+    <div class="brand-mark"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
+    <div>
+      <div class="brand-name">OrderFlow <span>Sentinel</span></div>
+      <div class="brand-sub">Self-healing order &amp; API failure resolution</div>
+    </div>
+  </div>
+  <div class="top-right">
+    <div class="vchip" title="Virtusa Jatayu Innovation Ideathon — Season 6, Stage 2 POC">
+      <span class="vdot" data-i="award"></span><span>Built for <b>Virtusa</b> · Jatayu Season 6</span>
+    </div>
+    <button class="btn-ghost" onclick="resetAll()" title="Clear all orders, failures and events"><span data-i="trash"></span>Clear data</button>
     <div class="pill">
       <div class="dot" id="dot"></div>
       <span id="cstatus">Connecting…</span>
       <span id="uptime"></span>
     </div>
   </div>
-</div>
+</header>
 
 <div id="shell">
 
   <!-- sidebar -->
   <nav id="sidebar">
-    <button class="nb on"  onclick="go(this,'place')">   <span class="ni">🛒</span> Place Order</button>
-    <button class="nb"     onclick="go(this,'overview')"> <span class="ni">📊</span> Overview</button>
-    <div class="sidebar-sep"></div>
-    <button class="nb"     onclick="go(this,'live')">     <span class="ni">📡</span> Live Events   <span class="nbadge" id="nb-live"></span></button>
-    <button class="nb"     onclick="go(this,'orders')">   <span class="ni">📦</span> Orders</button>
-    <button class="nb"     onclick="go(this,'failures')"> <span class="ni">🚨</span> Failures       <span class="nbadge" id="nb-fail"></span></button>
-    <button class="nb"     onclick="go(this,'rootcause')"><span class="ni">🔍</span> Root Cause</button>
-    <button class="nb"     onclick="go(this,'resolve')">  <span class="ni">🔧</span> Resolutions</button>
-    <div class="sidebar-sep"></div>
-    <button class="nb"     onclick="go(this,'inject')">   <span class="ni">💉</span> Inject Fault</button>
-    <button class="nb"     onclick="go(this,'feedback')"> <span class="ni">📈</span> Feedback</button>
-    <button class="nb"     onclick="go(this,'policy')">   <span class="ni">🛡️</span> Policies</button>
-    <button class="nb"     onclick="go(this,'market')">   <span class="ni">📊</span> Market Data</button>
+    <div class="nav-label">Operate</div>
+    <button class="nb on" onclick="go(this,'place')"><span class="ni" data-i="cart"></span>Place Order</button>
+    <button class="nb" onclick="go(this,'overview')"><span class="ni" data-i="grid"></span>Overview</button>
+    <button class="nb" onclick="go(this,'inject')"><span class="ni" data-i="zap"></span>Inject Fault</button>
+    <div class="nav-label">Monitor</div>
+    <button class="nb" onclick="go(this,'live')"><span class="ni" data-i="activity"></span>Live Events<span class="nbadge" id="nb-live"></span></button>
+    <button class="nb" onclick="go(this,'orders')"><span class="ni" data-i="box"></span>Orders</button>
+    <button class="nb" onclick="go(this,'failures')"><span class="ni" data-i="alert"></span>Failures<span class="nbadge" id="nb-fail"></span></button>
+    <button class="nb" onclick="go(this,'rootcause')"><span class="ni" data-i="search"></span>Root Cause</button>
+    <button class="nb" onclick="go(this,'resolve')"><span class="ni" data-i="wrench"></span>Resolutions</button>
+    <div class="nav-label">Govern &amp; Learn</div>
+    <button class="nb" onclick="go(this,'policy')"><span class="ni" data-i="shield"></span>Policies</button>
+    <button class="nb" onclick="go(this,'feedback')"><span class="ni" data-i="trend"></span>Feedback Loop</button>
+    <button class="nb" onclick="go(this,'market')"><span class="ni" data-i="bars"></span>Market Context</button>
+    <div class="side-foot">
+      <b>Team Power House</b>
+      Jatayu Season 6 · <span class="accent">Virtusa</span><br>Stage 2 Proof of Concept
+    </div>
   </nav>
 
   <main id="main">
 
     <!-- ═══ PLACE ORDER (default page) ═══════════════════════════════════════ -->
     <div class="page on" id="page-place">
+      <div class="page-head"><div>
+        <div class="page-kicker">Operate</div>
+        <h1 class="page-title">Place an order</h1>
+        <div class="page-desc">Send an order through the six-service pipeline and watch Sentinel react in real time.</div>
+      </div></div>
 
       <div class="g2" style="align-items:start">
 
         <!-- Left: order form -->
         <div class="order-form">
-          <div class="form-title">🛒 Place a New Order</div>
+          <div class="form-title"><span data-i="cart"></span>New order</div>
 
           <!-- Mode toggle -->
-          <div style="display:flex;gap:8px;margin-bottom:18px">
-            <button id="mode-preset" onclick="setMode('preset')"
-              style="flex:1;padding:8px;border-radius:8px;border:2px solid #3b82f6;background:#1a2d44;color:#60a5fa;font-weight:700;font-size:.8rem;cursor:pointer">
-              📋 Use Preset Data
-            </button>
-            <button id="mode-custom" onclick="setMode('custom')"
-              style="flex:1;padding:8px;border-radius:8px;border:2px solid #1f3a52;background:#0f1b2d;color:#64748b;font-weight:600;font-size:.8rem;cursor:pointer">
-              ✏️ Enter Custom Data
-            </button>
+          <div class="seg">
+            <button id="mode-preset" class="on" onclick="setMode('preset')">Preset data</button>
+            <button id="mode-custom" onclick="setMode('custom')">Custom data</button>
           </div>
 
           <!-- PRESET MODE -->
@@ -352,15 +457,15 @@ code{font-family:'Consolas',monospace;font-size:.88em}
                 <input type="text" id="c-addr" placeholder="e.g. 10 Park St, Mumbai 400001" value="123 Main St, Mumbai 400001"/>
               </div>
             </div>
-            <div style="font-size:.74rem;color:#475569;margin-top:-8px;margin-bottom:4px;line-height:1.6">
-              💡 Valid format: <code style="color:#60a5fa">Street Number, City Pincode</code> (e.g. <code style="color:#4ade80">12 MG Road, Hyderabad 500001</code>)<br>
-              🔧 Use wrong pincode to trigger auto-fix: <code style="color:#f97316">12 MG Road, Hyderabad 999999</code><br>
-              🚨 Use no city to trigger escalation: <code style="color:#f87171">flat 5 no city here 000000</code>
+            <div class="form-hint">
+              Format: <code style="color:var(--info)">Street, City Pincode</code> — e.g. <code style="color:var(--brand)">12 MG Road, Hyderabad 500001</code><br>
+              Wrong pincode → Sentinel auto-fixes: <code style="color:var(--warn)">12 MG Road, Hyderabad 999999</code><br>
+              No city → Sentinel escalates: <code style="color:var(--bad)">flat 5 no city here 000000</code>
             </div>
           </div>
 
           <button class="send-btn" id="send-btn" onclick="placeOrder()">
-            🚀 &nbsp; Place Order
+            <span data-i="send"></span> Place order
           </button>
 
           <!-- Result box -->
@@ -370,22 +475,23 @@ code{font-family:'Consolas',monospace;font-size:.88em}
         <!-- Right: how to use -->
         <div style="display:flex;flex-direction:column;gap:14px">
           <div class="panel">
-            <div class="ph"><div class="pt">💡 How to run a demo</div></div>
-            <div class="pb" style="font-size:.8rem;line-height:2;color:#94a3b8">
-              <b style="color:#60a5fa">Step 1</b> — Place an order with a valid address → it should succeed ✅<br>
-              <b style="color:#f87171">Step 2</b> — Go to <b>💉 Inject Fault</b> → click <b>Payment Timeout</b><br>
-              <b style="color:#f87171">Step 3</b> — Come back here and place another order<br>
-              <b style="color:#facc15">Step 4</b> — Watch Sentinel detect the failure and auto-retry 🔄<br>
-              <b style="color:#4ade80">Step 5</b> — Check <b>🔍 Root Cause</b> to see the AI explanation<br>
-              <b style="color:#4ade80">Step 6</b> — Check <b>🔧 Resolutions</b> to see what Sentinel did<br>
-              <b style="color:#c084fc">Step 7</b> — Go back to <b>💉 Inject Fault</b> → <b>Restore Normal</b><br>
-              <b style="color:#60a5fa">Step 8</b> — Try <b>Address Validation Fail</b> and use the bad address above
+            <div class="ph"><div class="pt"><span data-i="info"></span>Run the demo</div></div>
+            <div class="pb">
+              <ol class="steps">
+                <li><span>Place an order with a valid address — it completes end to end.</span></li>
+                <li><span>Open <b>Inject Fault</b> and choose <b>Inventory Rate Limit</b> or <b>Payment Gateway Timeout</b>.</span></li>
+                <li><span>Place another order and watch the pipeline: Sentinel detects, diagnoses and recovers.</span></li>
+                <li><span>Open <b>Root Cause</b> for the explanation, evidence and confidence score.</span></li>
+                <li><span>Open <b>Resolutions</b> to compare auto-fixed cases with escalations.</span></li>
+                <li><span>Try <b>Credit Limit Exceeded</b> — policy forbids auto-action, so a human is asked.</span></li>
+                <li><span>Click <b>Restore normal operation</b> when you're done.</span></li>
+              </ol>
             </div>
           </div>
 
           <!-- Mini pipeline on this page too -->
           <div class="panel">
-            <div class="ph"><div class="pt">🔗 Pipeline Status</div></div>
+            <div class="ph"><div class="pt"><span data-i="link"></span>Pipeline status</div></div>
             <div class="pipeline" id="mini-pip"></div>
           </div>
         </div>
@@ -393,7 +499,7 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
       <!-- Last 5 orders placed from form -->
       <div class="panel">
-        <div class="ph"><div class="pt">📋 Orders Placed This Session</div></div>
+        <div class="ph"><div class="pt"><span data-i="list"></span>Orders placed this session</div></div>
         <div class="pb nop" style="max-height:260px;overflow-y:auto;padding:0">
           <table class="otbl">
             <thead>
@@ -409,6 +515,11 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ OVERVIEW ═══════════════════════════════════════════════════════ -->
     <div class="page" id="page-overview">
+      <div class="page-head"><div>
+        <div class="page-kicker">Operate</div>
+        <h1 class="page-title">Operations overview</h1>
+        <div class="page-desc">Health of the order pipeline and what Sentinel has detected and resolved.</div>
+      </div></div>
       <div class="kpis">
         <div class="kpi bl"><div class="ki">📦</div><div class="kv" id="k-ord">0</div><div class="kl">Total Orders</div></div>
         <div class="kpi re"><div class="ki">🚨</div><div class="kv" id="k-fail">0</div><div class="kl">Failures Detected</div></div>
@@ -417,16 +528,16 @@ code{font-family:'Consolas',monospace;font-size:.88em}
         <div class="kpi pu"><div class="ki">⚡</div><div class="kv" id="k-rate">0%</div><div class="kl">Auto-Resolve Rate</div></div>
       </div>
       <div class="panel">
-        <div class="ph"><div class="pt">🔗 Order Journey — Live Pipeline</div><span style="font-size:.72rem;color:#475569">Nodes turn red when a fault is active on that service</span></div>
+        <div class="ph"><div class="pt"><span data-i="link"></span>Order journey — live pipeline</div><span style="font-size:.72rem;color:#475569">Nodes turn red when a fault is active on that service</span></div>
         <div class="pipeline" id="ov-pip"></div>
       </div>
       <div class="g2">
         <div class="panel">
-          <div class="ph"><div class="pt">🚨 Latest Failures</div></div>
+          <div class="ph"><div class="pt"><span data-i="alert"></span>Latest failures</div></div>
           <div class="pb scroll" id="ov-fails"></div>
         </div>
         <div class="panel">
-          <div class="ph"><div class="pt">🔧 Latest Resolutions</div></div>
+          <div class="ph"><div class="pt"><span data-i="wrench"></span>Latest resolutions</div></div>
           <div class="pb scroll" id="ov-res"></div>
         </div>
       </div>
@@ -434,9 +545,14 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ LIVE EVENTS ════════════════════════════════════════════════════ -->
     <div class="page" id="page-live">
+      <div class="page-head"><div>
+        <div class="page-kicker">Monitor</div>
+        <h1 class="page-title">Live event stream</h1>
+        <div class="page-desc">Every telemetry event emitted by the pipeline services, newest first.</div>
+      </div></div>
       <div class="panel" style="flex:1">
         <div class="ph">
-          <div class="pt">📡 Real-Time Event Stream</div>
+          <div class="pt"><span data-i="activity"></span>Real-time event stream</div>
           <label style="display:flex;align-items:center;gap:6px;font-size:.77rem;color:#64748b;cursor:pointer">
             <input type="checkbox" id="err-only" onchange="renderLive()"> Errors only
           </label>
@@ -447,8 +563,13 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ ORDERS ════════════════════════════════════════════════════════ -->
     <div class="page" id="page-orders">
+      <div class="page-head"><div>
+        <div class="page-kicker">Monitor</div>
+        <h1 class="page-title">Orders</h1>
+        <div class="page-desc">Orders seen in the last 10 minutes and the services they touched.</div>
+      </div></div>
       <div class="panel" style="flex:1">
-        <div class="ph"><div class="pt">📦 Active Orders</div><span id="ord-count" style="font-size:.77rem;color:#64748b"></span></div>
+        <div class="ph"><div class="pt"><span data-i="box"></span>Active orders</div><span id="ord-count" style="font-size:.77rem;color:#64748b"></span></div>
         <div class="pb nop" style="max-height:calc(100vh - 170px);overflow-y:auto;padding:0">
           <table class="otbl"><thead><tr><th>Order ID</th><th>Customer</th><th>Product</th><th>Services</th><th>Events</th><th>Last Seen</th><th>Status</th><th></th></tr></thead>
           <tbody id="ord-body"></tbody></table>
@@ -458,6 +579,11 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ FAILURES ══════════════════════════════════════════════════════ -->
     <div class="page" id="page-failures">
+      <div class="page-head"><div>
+        <div class="page-kicker">Monitor · Detect</div>
+        <h1 class="page-title">Detected failures</h1>
+        <div class="page-desc">API errors, SLA delays and rejections classified by the failure detector.</div>
+      </div></div>
       <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
         <div class="kpi re"><div class="ki">💥</div><div class="kv" id="fk-api">0</div><div class="kl">API Errors</div></div>
         <div class="kpi ye"><div class="ki">⏱️</div><div class="kv" id="fk-dly">0</div><div class="kl">SLA Delays</div></div>
@@ -465,28 +591,38 @@ code{font-family:'Consolas',monospace;font-size:.88em}
         <div class="kpi gr"><div class="ki">🔓</div><div class="kv" id="fk-fix">0</div><div class="kl">Auto-Fixable</div></div>
       </div>
       <div class="panel" style="flex:1">
-        <div class="ph"><div class="pt">🚨 All Detected Failures</div></div>
+        <div class="ph"><div class="pt"><span data-i="alert"></span>All detected failures</div></div>
         <div class="pb" style="max-height:calc(100vh - 290px);overflow-y:auto" id="fail-list"></div>
       </div>
     </div>
 
     <!-- ═══ ROOT CAUSE ════════════════════════════════════════════════════ -->
     <div class="page" id="page-rootcause">
+      <div class="page-head"><div>
+        <div class="page-kicker">Monitor · Diagnose</div>
+        <h1 class="page-title">Root-cause analysis</h1>
+        <div class="page-desc">The failing hop, the probable cause, the evidence and a confidence score.</div>
+      </div></div>
       <div class="panel" style="flex:1">
-        <div class="ph"><div class="pt">🔍 Root Cause Analysis</div><span style="font-size:.72rem;color:#475569">AI-generated explanation for every failure</span></div>
+        <div class="ph"><div class="pt"><span data-i="search"></span>Diagnoses</div><span style="font-size:.72rem">Explained diagnosis for every failure — cause, evidence, confidence</span></div>
         <div class="pb" style="max-height:calc(100vh - 180px);overflow-y:auto" id="rc-list"></div>
       </div>
     </div>
 
     <!-- ═══ RESOLUTIONS ═══════════════════════════════════════════════════ -->
     <div class="page" id="page-resolve">
+      <div class="page-head"><div>
+        <div class="page-kicker">Monitor · Recover</div>
+        <h1 class="page-title">Resolutions</h1>
+        <div class="page-desc">What Sentinel fixed automatically, and what it escalated to an operator.</div>
+      </div></div>
       <div class="g2">
         <div class="panel">
-          <div class="ph"><div class="pt">✅ Auto-Resolved by Sentinel</div></div>
+          <div class="ph"><div class="pt"><span data-i="check"></span>Auto-resolved by Sentinel</div></div>
           <div class="pb" style="max-height:calc(100vh - 200px);overflow-y:auto" id="res-auto"></div>
         </div>
         <div class="panel">
-          <div class="ph"><div class="pt">🔴 Escalated — Needs Human</div></div>
+          <div class="ph"><div class="pt"><span data-i="user"></span>Escalated — needs a human</div></div>
           <div class="pb" style="max-height:calc(100vh - 200px);overflow-y:auto" id="res-esc"></div>
         </div>
       </div>
@@ -494,32 +630,42 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ INJECT FAULT ══════════════════════════════════════════════════ -->
     <div class="page" id="page-inject">
+      <div class="page-head"><div>
+        <div class="page-kicker">Operate · Chaos testing</div>
+        <h1 class="page-title">Inject a fault</h1>
+        <div class="page-desc">Break a service on purpose, then place an order to see detection and recovery.</div>
+      </div></div>
       <div class="fault-intro">
-        <strong>💡 How to use:</strong> Click a fault card to break that service.
-        Then go to <strong>🛒 Place Order</strong> and place an order — watch Sentinel detect and handle it.
-        Click <strong>Restore Normal</strong> when done.
+        <strong>How it works:</strong> choose a fault to break that service, then go to
+        <strong>Place Order</strong> and send an order — Sentinel detects, diagnoses and handles it.
+        Click <strong>Restore normal operation</strong> when you're done.
       </div>
       <div class="fgrid" id="fgrid"></div>
-      <button class="clear-btn" onclick="clearFaults()">✅ &nbsp; Restore Normal Operation — Clear All Faults</button>
+      <button class="clear-btn" onclick="clearFaults()">Restore normal operation — clear all faults</button>
       <div class="panel">
-        <div class="ph"><div class="pt">📋 Injection Log</div></div>
+        <div class="ph"><div class="pt"><span data-i="list"></span>Injection log</div></div>
         <div class="pb scroll" id="inj-log"><div class="empty"><div class="ei">💉</div><p>No faults injected yet</p></div></div>
       </div>
     </div>
 
     <!-- ═══ FEEDBACK ══════════════════════════════════════════════════════ -->
     <div class="page" id="page-feedback">
+      <div class="page-head"><div>
+        <div class="page-kicker">Govern & Learn</div>
+        <h1 class="page-title">Feedback loop</h1>
+        <div class="page-desc">Outcome of every resolution — the signal Sentinel learns from.</div>
+      </div></div>
       <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
         <div class="kpi gr"><div class="ki">✅</div><div class="kv" id="fb-res">0</div><div class="kl">Total Auto-Resolved</div></div>
         <div class="kpi re"><div class="ki">📩</div><div class="kv" id="fb-esc">0</div><div class="kl">Total Escalated</div></div>
       </div>
       <div class="g2">
         <div class="panel">
-          <div class="ph"><div class="pt">📈 Action Success Rates</div></div>
+          <div class="ph"><div class="pt"><span data-i="trend"></span>Action success rates</div></div>
           <div class="pb" id="fb-stats"></div>
         </div>
         <div class="panel">
-          <div class="ph"><div class="pt">🕐 Recent Records</div></div>
+          <div class="ph"><div class="pt"><span data-i="clock"></span>Recent records</div></div>
           <div class="pb scroll" id="fb-recent"></div>
         </div>
       </div>
@@ -527,13 +673,19 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ POLICY ══════════════════════════════════════════════════════════ -->
     <div class="page" id="page-policy">
+      <div class="page-head"><div>
+        <div class="page-kicker">Govern & Learn</div>
+        <h1 class="page-title">Recovery policies</h1>
+        <div class="page-desc">Every automated action is governed by an explicit, auditable policy.</div>
+      </div></div>
       <div class="panel">
         <div class="ph">
-          <div class="pt">🛡️ Policy-Controlled Recovery</div>
+          <div class="pt"><span data-i="shield"></span>Policy-controlled recovery</div>
           <span style="font-size:.73rem;color:#475569">Every action Sentinel takes is governed by an explicit policy. Auto-actions are only allowed for reversible, low-risk operations.</span>
         </div>
-        <div class="pb" style="font-size:.8rem;color:#94a3b8;line-height:1.6;margin-bottom:12px">
-          <b style="color:#60a5fa">USP 02 from your PPT:</b> "Policy-Controlled Recovery — Flexible consent framework and secure data recovery options. Ensures data privacy and compliance."
+        <div class="pb" style="font-size:.8rem;color:var(--muted);line-height:1.7;border-bottom:1px solid var(--line)">
+          Reversible, low-risk actions (retry with idempotency keys, re-route, address normalisation) run automatically.
+          Financial and business decisions — credit overrides, stock-outs, duplicates, SLA breaches — always go to a human operator.
         </div>
         <div class="pb nop" style="max-height:calc(100vh - 220px);overflow-y:auto;padding:0">
           <table class="otbl" id="policy-table">
@@ -552,15 +704,20 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 
     <!-- ═══ MARKET DATA ═══════════════════════════════════════════════════════ -->
     <div class="page" id="page-market">
+      <div class="page-head"><div>
+        <div class="page-kicker">Business context</div>
+        <h1 class="page-title">Market opportunity</h1>
+        <div class="page-desc">Global order management market — why reliable order flow matters.</div>
+      </div></div>
       <div class="panel">
         <div class="ph">
-          <div class="pt">📊 Market Context — Global Order Management Market</div>
+          <div class="pt"><span data-i="bars"></span>Global order management market</div>
         </div>
         <div class="pb">
           <!-- Market insight -->
-          <div style="background:#0f1b2d;border:1px solid #1f3a52;border-radius:10px;padding:16px 20px;margin-bottom:18px">
-            <div style="font-size:.75rem;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">Market Insight</div>
-            <div id="market-insight" style="font-size:.88rem;color:#e2e8f0;line-height:1.7"></div>
+          <div class="insight">
+            <div class="eyebrow">Market insight</div>
+            <div id="market-insight" style="font-size:.9rem;color:var(--text);line-height:1.7"></div>
           </div>
           <!-- KPI row -->
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px">
@@ -569,10 +726,10 @@ code{font-family:'Consolas',monospace;font-size:.88em}
             <div class="kpi bl"><div class="ki">🌍</div><div class="kv">2030</div><div class="kl">Projection Year</div></div>
           </div>
           <!-- Bar chart -->
-          <div style="font-size:.75rem;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px">Year-by-Year Growth ($B)</div>
+          <div class="eyebrow" style="margin-bottom:14px">Year-by-year growth (USD billion)</div>
           <div id="market-chart" style="display:flex;align-items:flex-end;gap:12px;height:160px;padding:0 8px"></div>
           <div style="display:flex;gap:12px;margin-top:6px;padding:0 8px" id="market-labels"></div>
-          <div style="margin-top:16px;font-size:.73rem;color:#475569">Source: Jatayu Season 6 Use Case Document</div>
+          <div style="margin-top:16px;font-size:.72rem;color:var(--dim)">Source: Jatayu Season 6 use-case document</div>
         </div>
       </div>
     </div>
@@ -583,6 +740,40 @@ code{font-family:'Consolas',monospace;font-size:.88em}
 <script>
 const SENTINEL = 'http://localhost:9000';
 const INJECTOR = 'http://localhost:8010';
+
+
+// ── line icons (inline SVG, no external dependency) ─────────────────────────
+const ICONS = {
+  cart:'<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  activity:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  box:'<path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',
+  alert:'<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z"/>',
+  zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
+  trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
+  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="m9 12 2 2 4-4"/>',
+  bars:'<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/>',
+  clipboard:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>',
+  card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+  cog:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  trash:'<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 15h10l1-15"/>',
+  send:'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>',
+  award:'<circle cx="12" cy="9" r="5"/><path d="M8.5 13 7 22l5-3 5 3-1.5-9"/>',
+};
+const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+function paintIcons(root = document) {
+  root.querySelectorAll('[data-i]').forEach(el => { el.innerHTML = icon(el.dataset.i); });
+}
 
 let S = { events:[], failures:[], rcs:[], resolutions:[], orders:[], metrics:{}, feedback:{} };
 let placedOrders = [];  // orders placed from the form
@@ -612,12 +803,8 @@ function setMode(mode) {
   const isCustom = mode === 'custom';
   $('form-preset').style.display = isCustom ? 'none'  : 'block';
   $('form-custom').style.display = isCustom ? 'block' : 'none';
-  $('mode-preset').style.borderColor = isCustom ? '#1f3a52' : '#3b82f6';
-  $('mode-preset').style.background  = isCustom ? '#0f1b2d' : '#1a2d44';
-  $('mode-preset').style.color       = isCustom ? '#64748b' : '#60a5fa';
-  $('mode-custom').style.borderColor = isCustom ? '#3b82f6' : '#1f3a52';
-  $('mode-custom').style.background  = isCustom ? '#1a2d44' : '#0f1b2d';
-  $('mode-custom').style.color       = isCustom ? '#60a5fa' : '#64748b';
+  $('mode-preset').classList.toggle('on', !isCustom);
+  $('mode-custom').classList.toggle('on',  isCustom);
 }
 
 function getFormValues() {
@@ -647,7 +834,7 @@ async function placeOrder() {
   const { customer_id: cust, product_id: prod, quantity: qty, address: addr } = getFormValues();
 
   btn.disabled = true;
-  btn.innerHTML = '⏳ &nbsp; Placing order…';
+  btn.innerHTML = 'Placing order…';
   box.className = 'order-result';
   box.style.display = 'none';
 
@@ -740,7 +927,7 @@ async function placeOrder() {
   renderPlacedTable();
 
   btn.disabled = false;
-  btn.innerHTML = '🚀 &nbsp; Place Order';
+  btn.innerHTML = icon('send') + ' Place order';
 }
 
 function renderPlacedTable() {
@@ -778,12 +965,12 @@ function deleteOrder(index) {
 
 // ── pipeline render ────────────────────────────────────────────────────────
 const PIPE_NODES = [
-  {key:'api_gateway', name:'API Gateway', icon:'🌐'},
-  {key:'oms',         name:'OMS',         icon:'📋'},
-  {key:'inventory',   name:'Inventory',   icon:'📦'},
-  {key:'payment',     name:'Payment',     icon:'💳'},
-  {key:'provisioning',name:'Provisioning',icon:'⚙️'},
-  {key:'notification',name:'Notification',icon:'🔔'},
+  {key:'api_gateway', name:'API Gateway', icon:'globe'},
+  {key:'oms',         name:'OMS',         icon:'clipboard'},
+  {key:'inventory',   name:'Inventory',   icon:'box'},
+  {key:'payment',     name:'Payment',     icon:'card'},
+  {key:'provisioning',name:'Provisioning',icon:'cog'},
+  {key:'notification',name:'Notification',icon:'bell'},
 ];
 
 function buildPipeline(containerId) {
@@ -792,7 +979,7 @@ function buildPipeline(containerId) {
   el.innerHTML = PIPE_NODES.map((n,i)=>`
     ${i?'<div class="pip-arr">→</div>':''}
     <div class="pip idle" id="${containerId}-${n.key}">
-      <div class="pip-icon">${n.icon}</div>
+      <div class="pip-icon">${icon(n.icon)}</div>
       <div class="pip-name">${n.name}</div>
       <div class="pip-st" id="${containerId}-st-${n.key}">○ Idle</div>
     </div>`).join('');
@@ -875,7 +1062,7 @@ function buildFaultGrid() {
       <div class="fcard-icon">${f.icon}</div>
       <div class="fcard-title">${esc(f.title)}</div>
       <div class="fcard-desc">${esc(f.desc)}</div>
-      <span class="fcard-svc fs-${f.svc}">📌 ${f.svc}</span>
+      <span class="fcard-svc fs-${f.svc}">${f.svc}</span>
     </button>`).join('');
 }
 
@@ -1175,19 +1362,21 @@ async function loadMarket() {
   chart.innerHTML = points.map(p => {
     const h    = Math.round((p.value / max) * 140);
     const pct  = Math.round((p.value / max) * 100);
-    const col  = `hsl(${130 + pct * 0.8}, 70%, 45%)`;
+    const last = p === points[points.length - 1];
+    const col  = last ? 'linear-gradient(180deg,#02F576,#0BA55A)' : `linear-gradient(180deg,rgba(123,92,255,${0.35 + pct/220}),rgba(123,92,255,.12))`;
     return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1">
-      <div style="font-size:.7rem;color:#94a3b8;font-weight:600">$${p.value}B</div>
+      <div style="font-size:.7rem;color:${last ? 'var(--brand)' : 'var(--muted)'};font-weight:700">$${p.value}B</div>
       <div style="width:100%;height:${h}px;background:${col};border-radius:5px 5px 0 0;min-width:32px;transition:height .5s"></div>
     </div>`;
   }).join('');
 
   labels.innerHTML = points.map(p =>
-    `<div style="flex:1;text-align:center;font-size:.7rem;color:#475569">${p.year}</div>`
+    `<div style="flex:1;text-align:center;font-size:.7rem;color:var(--dim);font-weight:600">${p.year}</div>`
   ).join('');
 }
 
 // ── init ───────────────────────────────────────────────────────────────────
+paintIcons();
 buildPipeline('ov-pip');
 buildPipeline('mini-pip');
 buildFaultGrid();
