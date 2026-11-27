@@ -153,6 +153,22 @@ setx ANTHROPIC_API_KEY "your-key"     # optional: Claude, tried first
 py run.py
 ```
 
+**Changing or adding keys.** Run `setx` again with a new key at any time; Sentinel re-reads
+keys on every request, so no restart is needed. To add capacity, list several keys:
+`setx GEMINI_API_KEYS "key1,key2,key3"`. Each is tried in turn when one hits its quota.
+Gemini quotas are **per Google Cloud project, not per key**, so extra keys only help if they
+come from different projects (e.g. one per teammate's Google account).
+
+**Before a demo**, check every key and see when the free quota resets:
+
+```powershell
+py -m sentinel.llm_check
+```
+
+Free-tier daily quotas reset at midnight Pacific (1:30 PM IST); live usage is at
+https://aistudio.google.com/rate-limit. Avoid running the full evaluation (≈65 LLM calls)
+shortly before presenting.
+
 The dashboard header shows which engine is diagnosing (`Diagnosis: Gemini · …`).
 LLMs only *recommend* — the policy engine still decides what runs automatically.
 Answers are schema-validated, low-confidence ones are escalated, and a rate-limited

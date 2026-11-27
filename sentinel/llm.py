@@ -21,9 +21,19 @@
 #   SENTINEL_LLM_MODEL      Claude model, default "claude-opus-5-5"
 #   SENTINEL_LLM_EFFORT     Claude effort, default "low"
 #   GEMINI_API_KEY          enables Gemini (GOOGLE_API_KEY also accepted)
-#   GEMINI_MODEL            default "gemini-3.5-flash-lite" (free tier)
+#   GEMINI_API_KEYS         optional: several keys, comma-separated, tried in turn
+#                           (quota is per Google Cloud project, so use keys from
+#                           different projects to add capacity)
+#   GEMINI_MODELS           models tried in turn (comma-separated), default
+#                           "gemini-3.5-flash-lite" — measured ~1 s per answer; larger
+#                           models took 4-30 s or were overloaded, too slow for a live demo
+#
+# Keys can be changed at any time with `setx` — Sentinel re-reads them on every
+# request (Windows user variables take precedence), so no restart is needed.
+# Check keys and quota before a demo:  py -m sentinel.llm_check
 #   GEMINI_THINKING_LEVEL   default "low"; set to "" to leave it to the model
-#   SENTINEL_LLM_TIMEOUT    seconds per request, default 25
+#   SENTINEL_LLM_TIMEOUT    seconds per request, default 12 (a slow answer must not
+#                           stall recovery — on timeout the next slot / the rules answer)
 
 import json, os, time
 from pathlib import Path
@@ -39,11 +49,14 @@ except ImportError:          # SDK not installed → Claude unavailable
 MODE = os.environ.get("SENTINEL_LLM", "auto").strip().lower()
 ORDER = [p.strip().lower() for p in
          os.environ.get("SENTINEL_LLM_PROVIDERS", "claude,gemini").split(",") if p.strip()]
-TIMEOUT = float(os.environ.get("SENTINEL_LLM_TIMEOUT", "25"))
+TIMEOUT = float(os.environ.get("SENTINEL_LLM_TIMEOUT", "12"))
 
 CLAUDE_MODEL = os.environ.get("SENTINEL_LLM_MODEL", "claude-opus-5-5")
 CLAUDE_EFFORT = os.environ.get("SENTINEL_LLM_EFFORT", "low")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_MODELS", os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+).split(",") if m.strip()]
+GEMINI_MODEL = GEMINI_MODELS[0]
 GEMINI_THINKING = os.environ.get("GEMINI_THINKING_LEVEL", "low")
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_API_REVISION = "2026-05-20"
@@ -60,7 +73,7 @@ class RateLimited(LLMUnavailable):
     """Provider quota hit — skip it until `retry_after` seconds have passed."""
     def __init__(self, message: str, retry_after: float = 30.0):
         super().__init__(message)
-        self.retry_after = max(1.0, min(retry_after, 300.0))
+        self.retry_after = max(1.0, min(retry_after, 86400.0))
 
 
 def _retry_after(headers, text: str = "", default: float = 30.0) -> float:
@@ -70,29 +83,70 @@ def _retry_after(headers, text: str = "", default: float = 30.0) -> float:
         pass
     import re
     m = re.search(r"retry in ([\d.]+)\s*s", text or "", re.I)
-    return float(m.group(1)) if m else default
+    if m:
+        return float(m.group(1))
+    if re.search(r"per[ _-]?day|daily", text or "", re.I):
+        return _seconds_until_pacific_midnight()
+    return default
+
+
+def _seconds_until_pacific_midnight() -> float:
+    """Daily (RPD) quotas reset at midnight Pacific time (UTC-8; UTC-7 in summer)."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("America/Los_Angeles")
+    except Exception:
+        tz = timezone(timedelta(hours=-8))
+    now = datetime.now(tz)
+    nxt = (now + timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
+    return (nxt - now).total_seconds()
+
+
+def _user_var(name: str) -> Optional[str]:
+    """A Windows user variable saved with `setx` (read live from the registry)."""
+    if os.name != "nt":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            v, _ = winreg.QueryValueEx(k, name)
+            return v or None
+    except OSError:
+        return None
 
 
 def _secret(*names: str) -> Optional[str]:
-    """Read a key from the process environment, or from the Windows user
-    variables saved with `setx` (so no app restart is needed)."""
+    """
+    Read a key, freshly on every call so a changed key takes effect without a
+    restart. A key saved with `setx` wins over the process environment, which
+    may still hold an old value from when the app was started.
+    """
     for n in names:
-        if os.environ.get(n):
-            return os.environ[n]
-    if os.name == "nt":
-        try:
-            import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
-                for n in names:
-                    try:
-                        v, _ = winreg.QueryValueEx(k, n)
-                        if v:
-                            return v
-                    except FileNotFoundError:
-                        pass
-        except OSError:
-            pass
+        v = _user_var(n) or os.environ.get(n)
+        if v:
+            return v.strip()
     return None
+
+
+def _secret_list(list_name: str, *single_names: str) -> list:
+    """All configured keys: the comma-separated list first, then single keys."""
+    keys = []
+    raw = _user_var(list_name) or os.environ.get(list_name) or ""
+    for k in raw.replace(";", ",").split(","):
+        if k.strip() and k.strip() not in keys:
+            keys.append(k.strip())
+    for n in single_names:
+        v = _secret(n)
+        if v and v not in keys:
+            keys.append(v)
+    return keys
+
+
+def _fingerprint(key: str) -> str:
+    """Short, non-reversible id for a key — safe to show in logs and the dashboard."""
+    import hashlib
+    return hashlib.sha256(key.encode()).hexdigest()[:6]
 
 
 class _Provider:
@@ -146,6 +200,8 @@ class _Provider:
 class ClaudeProvider(_Provider):
     name, label = "claude", "Claude"
     _client = None
+    _client_key = None
+    _rejected: set = set()      # fingerprints of keys the API refused
 
     @property
     def model(self):
@@ -154,16 +210,20 @@ class ClaudeProvider(_Provider):
     def why_unavailable(self):
         if anthropic is None:
             return "anthropic SDK not installed"
-        if not (_secret("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_PROFILE")
+        key = _secret("ANTHROPIC_API_KEY")
+        if key and _fingerprint(key) in self._rejected:
+            return f"Claude key {_fingerprint(key)} was rejected — save a new one with setx"
+        if not (key or _secret("ANTHROPIC_AUTH_TOKEN") or os.environ.get("ANTHROPIC_PROFILE")
                 or (Path.home() / ".config" / "anthropic").exists()):
             return "no ANTHROPIC_API_KEY"
         return None
 
     async def _call(self, system, user, schema, max_tokens):
-        if self._client is None:
-            key = _secret("ANTHROPIC_API_KEY")
+        key = _secret("ANTHROPIC_API_KEY")
+        if self._client is None or key != self._client_key:      # key changed → new client
             self._client = anthropic.AsyncAnthropic(api_key=key, timeout=TIMEOUT, max_retries=1) \
                 if key else anthropic.AsyncAnthropic(timeout=TIMEOUT, max_retries=1)
+            self._client_key = key
         try:
             response = await self._client.beta.messages.create(
                 model=CLAUDE_MODEL,
@@ -177,8 +237,9 @@ class ClaudeProvider(_Provider):
                 fallbacks="default",
             )
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
-            self.disabled_reason = f"Claude key rejected ({type(e).__name__})"
-            raise LLMUnavailable(self.disabled_reason) from e
+            if key:
+                self._rejected.add(_fingerprint(key))
+            raise LLMUnavailable(f"Claude key rejected ({type(e).__name__})") from e
         except anthropic.RateLimitError as e:
             raise RateLimited(f"Claude rate limited", _retry_after(e.response.headers)) from e
         except anthropic.APIError as e:
@@ -190,19 +251,107 @@ class ClaudeProvider(_Provider):
 
 
 class GeminiProvider(_Provider):
-    """Google Gemini via the Interactions API (REST, structured JSON output)."""
+    """
+    Google Gemini via the Interactions API (REST, structured JSON output).
+
+    Tries every (key, model) slot in turn: when one hits its quota it cools
+    down (until the next minute, or until the daily reset) and the next slot
+    is used. A rejected key is skipped until it is replaced.
+    """
     name, label = "gemini", "Gemini"
+
+    def __init__(self):
+        super().__init__()
+        self.slot_cooldown: dict = {}   # (key_fp, model) → time it may be used again
+        self.rejected: set = set()      # key fingerprints the API refused
+        self.slot_stats: dict = {}      # (key_fp, model) → {"ok", "limited"}
 
     @property
     def model(self):
         return GEMINI_MODEL
 
+    def keys(self) -> list:
+        return _secret_list("GEMINI_API_KEYS", "GOOGLE_API_KEY", "GEMINI_API_KEY")
+
+    def cooling_down(self) -> float:
+        """0 if any key/model slot is ready (e.g. a newly saved key), else the shortest wait."""
+        now = time.time()
+        waits = [self.slot_cooldown.get((fp, model), 0) - now for _, fp, model in self.slots()]
+        if not waits or min(waits) <= 0:
+            return 0.0
+        return min(waits)
+
     def why_unavailable(self):
-        return None if _secret("GOOGLE_API_KEY", "GEMINI_API_KEY") else "no GEMINI_API_KEY"
+        keys = self.keys()
+        if not keys:
+            return "no GEMINI_API_KEY"
+        if all(_fingerprint(k) in self.rejected for k in keys):
+            return "all Gemini keys were rejected — save a new one with setx"
+        return None
+
+    def slots(self):
+        """(key, key_fp, model) for every usable combination, in priority order."""
+        for key in self.keys():
+            fp = _fingerprint(key)
+            if fp in self.rejected:
+                continue
+            for model in GEMINI_MODELS:
+                yield key, fp, model
+
+    def slot_status(self) -> list:
+        now = time.time()
+        out = []
+        for i, key in enumerate(self.keys(), 1):
+            fp = _fingerprint(key)
+            for model in GEMINI_MODELS:
+                wait = self.slot_cooldown.get((fp, model), 0) - now
+                st = self.slot_stats.get((fp, model), {"ok": 0, "limited": 0})
+                out.append({"key": f"key {i} ({fp})", "model": model,
+                            "state": "rejected" if fp in self.rejected
+                                     else f"quota hit — resumes in {wait:.0f}s" if wait > 0 else "ready",
+                            "ok": st["ok"], "rate_limited": st["limited"]})
+        return out
+
+    def status(self) -> dict:
+        st = super().status()
+        st["models"] = GEMINI_MODELS
+        st["keys"] = len(self.keys())
+        st["slots"] = self.slot_status()
+        return st
 
     async def _call(self, system, user, schema, max_tokens):
+        waits, errors = [], []
+        for key, fp, model in self.slots():
+            if fp in self.rejected:          # rejected earlier in this loop
+                continue
+            wait = self.slot_cooldown.get((fp, model), 0) - time.time()
+            if wait > 0:
+                waits.append(wait)
+                continue
+            stats = self.slot_stats.setdefault((fp, model), {"ok": 0, "limited": 0})
+            try:
+                data = await self._call_one(key, model, system, user, schema, max_tokens)
+            except RateLimited as e:
+                stats["limited"] += 1
+                self.slot_cooldown[(fp, model)] = time.time() + e.retry_after
+                waits.append(e.retry_after)
+                errors.append(f"{model}@{fp}: rate limited")
+                continue
+            except _KeyRejected as e:
+                self.rejected.add(fp)
+                errors.append(f"key {fp} rejected ({e})")
+                continue
+            stats["ok"] += 1
+            data["_model"] = model
+            return data
+        if waits:
+            raise RateLimited("Gemini: every key/model is at its quota (" + "; ".join(errors) + ")",
+                              retry_after=min(waits))
+        raise LLMUnavailable("; ".join(errors) or "no usable Gemini key")
+
+    async def _call_one(self, key, model, system, user, schema, max_tokens):
         body = {
-            "model": GEMINI_MODEL,
+            "model": model,
             "system_instruction": system,
             "input": user,
             "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
@@ -211,7 +360,7 @@ class GeminiProvider(_Provider):
         }
         if GEMINI_THINKING:
             body["generation_config"]["thinking_level"] = GEMINI_THINKING
-        headers = {"x-goog-api-key": _secret("GOOGLE_API_KEY", "GEMINI_API_KEY"),
+        headers = {"x-goog-api-key": key,
                    "Content-Type": "application/json",
                    "Api-Revision": GEMINI_API_REVISION}
         try:
@@ -225,8 +374,9 @@ class GeminiProvider(_Provider):
             raise LLMUnavailable(f"Gemini: {type(e).__name__}: {e}") from e
 
         if resp.status_code in (401, 403):
-            self.disabled_reason = f"Gemini key rejected (HTTP {resp.status_code})"
-            raise LLMUnavailable(self.disabled_reason)
+            raise _KeyRejected(f"HTTP {resp.status_code}")
+        if resp.status_code == 400 and "api key" in resp.text.lower():
+            raise _KeyRejected("invalid API key")
         if resp.status_code == 429:
             msg = _error_message(resp)
             raise RateLimited(f"Gemini rate limited: {msg}", _retry_after(resp.headers, msg))
@@ -237,6 +387,10 @@ class GeminiProvider(_Provider):
         except ValueError as e:
             raise LLMUnavailable("Gemini returned non-JSON") from e
         return _parse_json(_gemini_text(data), "Gemini")
+
+
+class _KeyRejected(Exception):
+    pass
 
 
 def _error_message(resp) -> str:
@@ -288,7 +442,8 @@ def enabled() -> bool:
 
 def status() -> dict:
     chain = [p.status() for p in _chain()]
-    configured = [p for p in _chain() if not (p.disabled_reason or p.why_unavailable())]         if MODE != "off" else []
+    configured = [] if MODE == "off" else [
+        p for p in _chain() if not (p.disabled_reason or p.why_unavailable())]
     active = configured[0] if configured else None
     reason = None
     if not active:
@@ -324,7 +479,8 @@ async def structured(system: str, user: str, schema: dict, max_tokens: int = 400
         except LLMUnavailable as e:
             errors.append(str(e))
             continue
-        data["_provider"], data["_model"] = p.name, p.model
+        data["_provider"] = p.name
+        data.setdefault("_model", p.model)
         return data
     raise LLMUnavailable("; ".join(errors) or status()["reason"] or "no LLM provider available")
 
