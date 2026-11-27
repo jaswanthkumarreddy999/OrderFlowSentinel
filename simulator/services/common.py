@@ -8,7 +8,7 @@
 # It is recorded by the service itself, independently of Sentinel's detection
 # logic, so detection precision/recall can be measured honestly.
 
-import random, time
+import random, secrets, time
 from typing import Optional
 import httpx
 from fastapi import APIRouter, Request
@@ -23,6 +23,34 @@ async def emit_event(event: dict):
             await client.post(f"{SENTINEL_URL}/telemetry/event", json=event)
     except Exception:
         pass
+
+
+async def stage_started(service: str, order_id: str, request: Optional[Request] = None,
+                        start: Optional[float] = None):
+    """
+    Tell Sentinel a stage has STARTED. With start + completion events Sentinel
+    can see orders that are stuck mid-stage (not just slow ones that finished)
+    and learn each stage's normal processing time.
+    """
+    await emit_event({
+        "order_id": order_id, "service": service, "event": "stage_started",
+        "timestamp": start or time.time(),
+        "extra": {"recovery_attempt": is_recovery_attempt(request)},
+    })
+
+
+# ── Simulated auth: a service-to-service access token ────────────────────────
+# When the "401" fault is injected, a service only accepts calls that carry the
+# current token. Normal pipeline calls don't, so they fail with 401 — the way
+# an expired token would. Sentinel's token_refresh action fetches a fresh token
+# from /auth/token and retries with it.
+ACCESS_TOKEN = "tok-" + secrets.token_hex(8)
+
+
+def has_valid_token(request: Optional[Request]) -> bool:
+    if request is None:
+        return False
+    return request.headers.get("Authorization", "") == f"Bearer {ACCESS_TOKEN}"
 
 
 def is_recovery_attempt(request: Optional[Request]) -> bool:
@@ -105,6 +133,11 @@ def make_router(service: str, fault: FaultState, truth: TruthLog) -> APIRouter:
     async def set_fault(payload: dict):
         fault.set(payload)
         return {"service": service, "fault_set": fault.as_dict()}
+
+    @router.post("/auth/token")
+    async def issue_token():
+        """Simulated identity provider: issue a fresh service access token."""
+        return {"access_token": ACCESS_TOKEN, "token_type": "Bearer", "expires_in": 3600}
 
     @router.get("/truth")
     async def get_truth():

@@ -10,7 +10,9 @@ from pydantic import BaseModel
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
-from simulator.services.common import emit_event, FaultState, TruthLog, make_router
+from simulator.services.common import (
+    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+)
 
 SERVICE = "inventory"
 INSTANCE = os.environ.get("INVENTORY_INSTANCE", "primary")   # primary | fallback
@@ -48,6 +50,7 @@ async def _api_error(order_id: str, request: Request, code: int, error: str, det
 @app.post("/check")
 async def check_inventory(order: OrderPayload, request: Request):
     start = time.time()
+    await stage_started(SERVICE, order.order_id, request, start)
 
     if fault.fires("500"):
         return await _api_error(order.order_id, request, 500,

@@ -22,6 +22,8 @@ import httpx
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from simulator.config import SERVICE_URLS, SENTINEL_URL, INJECTOR_URL
+
+OPERATOR_HEADERS = {"X-Operator-Key": os.environ.get("SENTINEL_OPERATOR_KEY", "operator-demo")}
 from evaluation.scoring import score, FAILURE_TYPES
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
@@ -66,6 +68,10 @@ SCENARIOS = [
      "Credit limit — financial, policy requires human"),
     ("payment_504_outage",     "payment_504",          1.0,  5, CLEAN_ADDRESSES,
      "Hard outage — retries exhausted, must escalate safely"),
+    ("payment_401",            "payment_401",          1.0,  5, CLEAN_ADDRESSES,
+     "Expired service token — refresh token and retry"),
+    ("provisioning_delay",     "provisioning_delay",   1.0,  4, CLEAN_ADDRESSES,
+     "Activation hangs mid-flight — stuck order caught by the stage watcher"),
     ("payment_delay",          "payment_delay",        1.0,  4, CLEAN_ADDRESSES,
      "Payment SLA breach — alert operator"),
     ("oms_delay",              "oms_delay",            1.0,  4, CLEAN_ADDRESSES,
@@ -114,7 +120,7 @@ async def wait_until_settled(client, quiet_for: float = 4.0, timeout: float = 60
 
 
 async def run_scenario(client, name, fault, rate, n, addresses, seed):
-    await _post(client, f"{SENTINEL_URL}/reset")
+    await _post(client, f"{SENTINEL_URL}/reset", headers=OPERATOR_HEADERS)
     await _post(client, f"{INJECTOR_URL}/clear_all")
     await _post(client, f"{INJECTOR_URL}/truth/clear")
     if fault:
@@ -141,17 +147,19 @@ async def run_scenario(client, name, fault, rate, n, addresses, seed):
     truth = (await _get(client, f"{INJECTOR_URL}/truth"))["entries"]
     incidents = (await _get(client, f"{SENTINEL_URL}/dashboard/incidents?limit=5000"))["incidents"]
     order_summ = (await _get(client, f"{SENTINEL_URL}/dashboard/orders"))["orders"]
+    warnings = (await _get(client, f"{SENTINEL_URL}/dashboard/warnings?limit=500"))["warnings"]
 
     ids = {o["order_id"] for o in orders}
     truth = [t for t in truth if t["order_id"] in ids]
     incidents = [i for i in incidents if i["failure"]["order_id"] in ids]
+    warnings = [w for w in warnings if w["order_id"] in ids]
     activated = sum(1 for o in order_summ if o["order_id"] in ids and o.get("activated"))
 
     return {
         "name": name, "fault": fault, "rate": rate, "orders": n,
         "orders_activated": activated, "elapsed_s": round(elapsed, 1),
-        "truth": truth, "incidents": incidents,
-        "score": score(truth, incidents),
+        "truth": truth, "incidents": incidents, "warnings": warnings,
+        "score": score(truth, incidents, warnings),
     }
 
 
@@ -190,6 +198,9 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
         f"({o['false_auto_actions']}/{o['auto_actions']} automated actions) |",
         f"| MTTD (mean / median) | {_fmt(o['mttd'] and o['mttd']['mean_s'], 's')} / "
         f"{_fmt(o['mttd'] and o['mttd']['median_s'], 's')} |",
+        f"| SLA breaches predicted before they happened | "
+        f"{_fmt(o['early_warning']['predicted_pct'], '%')} ({o['early_warning']['predicted']}/"
+        f"{o['early_warning']['delays']}), mean lead time {_fmt(o['early_warning']['mean_lead_s'], 's')} |",
         f"| MTTR for auto-recovered (mean / median) | {_fmt(o['mttr'] and o['mttr']['mean_s'], 's')} / "
         f"{_fmt(o['mttr'] and o['mttr']['median_s'], 's')} |",
         "",
@@ -259,6 +270,9 @@ def print_summary(overall: dict, runs: list):
         print(f"  MTTD mean / median           : {o['mttd']['mean_s']}s / {o['mttd']['median_s']}s")
     if o["mttr"]:
         print(f"  MTTR mean / median           : {o['mttr']['mean_s']}s / {o['mttr']['median_s']}s")
+    ew = o["early_warning"]
+    print(f"  SLA breaches predicted early : {_fmt(ew['predicted_pct'], '%')} ({ew['predicted']}/{ew['delays']})"
+          f", mean lead {_fmt(ew['mean_lead_s'], 's')}")
     print()
 
 
@@ -298,7 +312,8 @@ async def main():
 
     all_truth = [t for r in runs for t in r["truth"]]
     all_inc = [i for r in runs for i in r["incidents"]]
-    overall = score(all_truth, all_inc)
+    all_warn = [w for r in runs for w in r["warnings"]]
+    overall = score(all_truth, all_inc, all_warn)
     meta = {
         "started": started.strftime("%Y-%m-%d %H:%M:%S"),
         "seed": args.seed,

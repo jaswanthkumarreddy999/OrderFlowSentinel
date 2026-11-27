@@ -134,6 +134,30 @@ py run.py
 Ctrl+C
 ```
 
+### Run with Docker
+
+```powershell
+docker compose up --build
+```
+
+The whole stack runs in one container; open http://localhost:3000. Incidents and the audit
+trail persist in `./data`. LLM keys are passed through from your environment, never baked
+into the image.
+
+---
+
+## Stage 2 Capabilities
+
+| Capability | What it does |
+|---|---|
+| **Stage watcher** | Every service reports when a stage starts. Stuck or slow stages are caught *while still running*, not only after they finally finish |
+| **Predictive SLA alerts** | Normal time per stage is learned online from healthy orders (weighted mean ± 4σ). A stage running far longer than normal raises an early warning before the SLA is breached |
+| **Incident clustering** | Failures sharing a signature (service, type, code, message) are grouped into one incident, with how many orders it affected, how long it lasted, its severity and whether it is still active |
+| **LLM diagnosis** | Claude → Gemini → rules. See *AI Layer* below |
+| **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
+| **Human-in-the-loop** | Escalated incidents can be approved (run the fix), resolved or rejected from the dashboard. Requires the operator key (`SENTINEL_OPERATOR_KEY`, default `operator-demo` for local demos) |
+| **Persistence and audit** | Incidents and an append-only audit trail of every decision are kept in SQLite (`data/sentinel.db`), reloaded on restart. The audit trail is never cleared, and resets are audited |
+
 ---
 
 ## AI Layer — LLM Providers (optional)

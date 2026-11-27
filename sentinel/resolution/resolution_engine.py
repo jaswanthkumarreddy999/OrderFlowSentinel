@@ -6,7 +6,7 @@ from sentinel.telemetry.models import (
     FailureType, ResolutionAction
 )
 from sentinel.resolution.actions import (
-    retry_action, enrich_action, escalate_action, reroute_action
+    retry_action, enrich_action, escalate_action, reroute_action, token_refresh_action
 )
 from sentinel.resolution.policy_engine import policy_engine
 
@@ -48,8 +48,7 @@ class ResolutionEngine:
             return await enrich_action.execute(failure, order_data)
 
         if action == ResolutionAction.TOKEN_REFRESH:
-            # Token refresh = retry after clearing auth — same mechanism
-            return await retry_action.execute(failure, order_data)
+            return await token_refresh_action.execute(failure, order_data)
 
         if action == ResolutionAction.REROUTE:
             return await reroute_action.execute(failure, order_data)

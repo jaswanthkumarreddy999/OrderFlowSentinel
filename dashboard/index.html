@@ -245,6 +245,33 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .rc-lbl{font-size:.64rem;color:var(--dim);text-transform:uppercase;letter-spacing:.9px;margin-bottom:3px;font-weight:700}
 .rc-cause{font-size:.8rem;color:var(--text);line-height:1.6;margin-bottom:8px}
 .rc-evidence{font-size:.75rem;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.clu{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.clu:last-child{border-bottom:none}
+.clu-sev{flex-shrink:0;padding:2px 9px;border-radius:999px;font-size:.6rem;font-weight:800;letter-spacing:.5px;text-transform:uppercase}
+.sev-critical{background:var(--bad-soft);color:#FB7185;border:1px solid rgba(244,63,94,.45)}
+.sev-high{background:var(--warn-soft);color:#FBBF24}
+.sev-medium{background:var(--info-soft);color:var(--info)}
+.sev-low{background:var(--surface-2);color:var(--muted)}
+.clu-main{flex:1;min-width:0}
+.clu-title{font-size:.8rem;font-weight:600;color:var(--text)}
+.clu-sub{font-size:.72rem;color:var(--muted);margin-top:3px;line-height:1.5}
+.clu-n{font-family:var(--display);font-size:1.3rem;font-weight:700;color:var(--text);text-align:right;line-height:1}
+.clu-n small{display:block;font-family:var(--font);font-size:.6rem;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.6px;margin-top:3px}
+.live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--bad);margin-right:5px;animation:blink 1.2s infinite}
+.warn-row{padding:11px 12px;margin-bottom:8px;border-radius:9px;background:var(--warn-soft);border:1px solid rgba(245,158,11,.3)}
+.warn-top{display:flex;justify-content:space-between;gap:8px;font-size:.72rem;margin-bottom:4px}
+.warn-top b{color:#FBBF24}
+.warn-msg{font-size:.76rem;color:#FDE7B8;line-height:1.5}
+.base-tbl td,.base-tbl th{padding:9px 12px}
+.op-bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.op-btn{padding:6px 12px;border-radius:8px;font-size:.72rem;font-weight:700;cursor:pointer;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);transition:all .12s}
+.op-btn:hover{border-color:var(--muted)}
+.op-btn.go{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.op-btn.go:hover{background:#3BFF97}
+.op-btn.no:hover{border-color:rgba(244,63,94,.5);color:#FB7185}
+.op-btn:disabled{opacity:.5;cursor:wait}
+.op-done{margin-top:10px;padding:8px 11px;border-radius:8px;font-size:.73rem;background:var(--surface-2);color:var(--muted);line-height:1.5}
+.op-done b{color:var(--text)}
 .eng{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);font-size:.72rem;color:var(--muted)}
 .eng b{color:var(--text);font-weight:600}
 .eng .edot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
@@ -376,6 +403,7 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     <div class="nav-label">Govern &amp; Learn</div>
     <button class="nb" onclick="go(this,'policy')"><span class="ni" data-i="shield"></span>Policies</button>
     <button class="nb" onclick="go(this,'feedback')"><span class="ni" data-i="trend"></span>Feedback Loop</button>
+    <button class="nb" onclick="go(this,'audit')"><span class="ni" data-i="list"></span>Audit Trail</button>
     <button class="nb" onclick="go(this,'market')"><span class="ni" data-i="bars"></span>Market Context</button>
     <div class="side-foot">
       <b>Team Power House</b>
@@ -545,6 +573,20 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
       </div>
       <div class="g2">
         <div class="panel">
+          <div class="ph"><div class="pt"><span data-i="grid"></span>Incidents — correlated failures</div><span style="font-size:.72rem">Same failure across orders = one incident</span></div>
+          <div class="pb scroll" id="ov-clusters"></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><div class="pt"><span data-i="clock"></span>Early warnings — predicted SLA breaches</div><span style="font-size:.72rem">Raised before the breach</span></div>
+          <div class="pb scroll" id="ov-warn"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph"><div class="pt"><span data-i="trend"></span>Learned stage baselines</div><span style="font-size:.72rem">Normal processing time per stage, learned from healthy orders — the basis for early warnings</span></div>
+        <div class="pb nop"><table class="otbl base-tbl"><thead><tr><th>Stage</th><th>Healthy runs</th><th>Normal time</th><th>Early warning at</th><th>SLA</th><th>Status</th></tr></thead><tbody id="ov-base"></tbody></table></div>
+      </div>
+      <div class="g2">
+        <div class="panel">
           <div class="ph"><div class="pt"><span data-i="alert"></span>Latest failures</div></div>
           <div class="pb scroll" id="ov-fails"></div>
         </div>
@@ -684,6 +726,21 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     </div>
 
     <!-- ═══ POLICY ══════════════════════════════════════════════════════════ -->
+    <div class="page" id="page-audit">
+      <div class="page-head"><div>
+        <div class="page-kicker">Govern &amp; Learn</div>
+        <h1 class="page-title">Audit trail</h1>
+        <div class="page-desc">Every detection, diagnosis, policy decision, automated action and operator decision — who, what, when and why. Stored in SQLite; survives restarts and resets.</div>
+      </div></div>
+      <div class="panel">
+        <div class="ph"><div class="pt"><span data-i="list"></span>Recent entries</div><span id="audit-count" style="font-size:.72rem"></span></div>
+        <div class="pb nop" style="max-height:calc(100vh - 230px);overflow-y:auto">
+          <table class="otbl"><thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Order</th><th>Details</th></tr></thead>
+          <tbody id="audit-body"></tbody></table>
+        </div>
+      </div>
+    </div>
+
     <div class="page" id="page-policy">
       <div class="page-head"><div>
         <div class="page-kicker">Govern & Learn</div>
@@ -808,6 +865,31 @@ const ft = ts => new Date(ts*1000).toLocaleTimeString();
 const fa = ts => { const s=Math.floor(Date.now()/1000-ts); return s<5?'just now':s<60?`${s}s ago`:`${Math.floor(s/60)}m ago`; };
 
 async function api(path){ try{ return await (await fetch(SENTINEL+path)).json(); }catch{ return null; } }
+// Operator key for authenticated actions (approve / resolve / reject, reset, delete).
+// Remembered in this browser only; asked for again if the server rejects it.
+function operatorKey(forceAsk) {
+  let k = null;
+  try { k = localStorage.getItem('ofs-operator-key'); } catch {}
+  if (!k || forceAsk) {
+    k = prompt('Operator key (SENTINEL_OPERATOR_KEY on the Sentinel server):');
+    if (!k) return null;
+    try { localStorage.setItem('ofs-operator-key', k); } catch {}
+  }
+  return k;
+}
+async function postOp(url, body={}) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const key = operatorKey(attempt > 0);
+    if (!key) return null;
+    try {
+      const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-Operator-Key':key}, body:JSON.stringify(body)});
+      if (r.status === 401) { try { localStorage.removeItem('ofs-operator-key'); } catch {} continue; }
+      return await r.json();
+    } catch { return null; }
+  }
+  alert('Operator key rejected.');
+  return null;
+}
 async function post(url,body={}){ try{ return await (await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json(); }catch{ return null; } }
 
 // ── form mode toggle ───────────────────────────────────────────────────────
@@ -894,7 +976,7 @@ async function placeOrder() {
       // cooldown, address lookup) — keep polling instead of reporting early
       if (myFailures.some(f => f.recovered === null)) continue;
 
-      if (myFailures.length > 0 || (orderSummary && orderSummary.event_count >= 4)) {
+      if (myFailures.length > 0 || (orderSummary && orderSummary.completed)) {
         sentinelFailure    = myFailures[0]    || null;
         sentinelResolution = myResolutions[0] || null;
 
@@ -1065,6 +1147,8 @@ const FAULTS = [
   {id:'payment_delay',        icon:'⏳', title:'Payment Processing Delay',    desc:'Payment takes longer than its 8s SLA. Sentinel alerts the operator.',                                   svc:'payment'},
   {id:'oms_500',              icon:'🔥', title:'OMS Internal Error',          desc:'Order Management System crashes. Sentinel detects and retries.',                                    svc:'oms'},
   {id:'provisioning_504',     icon:'📡', title:'Activation Gateway Timeout',  desc:'Provisioning gateway returns HTTP 504. Sentinel retries with back-off and idempotency keys.', svc:'provisioning'},
+  {id:'payment_401',          icon:'🔑', title:'Expired Access Token',        desc:'Payment rejects calls with HTTP 401. Sentinel fetches a fresh token and retries.', svc:'payment'},
+  {id:'provisioning_delay',   icon:'🧊', title:'Stuck Activation',            desc:'Provisioning hangs mid-flight. The stage watcher warns early, then flags the breach while the order is still stuck.', svc:'provisioning'},
   {id:'payment_credit',       icon:'💳', title:'Credit Limit Exceeded',       desc:'Payment rejects the order — a financial decision. Policy forbids auto-action, so Sentinel escalates.', svc:'payment'},
 ];
 
@@ -1112,7 +1196,7 @@ async function clearFaults() {
 }
 
 async function deleteFromSentinel(orderId) {
-  await post(`${SENTINEL}/delete-order`, { order_id: orderId });
+  await postOp(`${SENTINEL}/delete-order`, { order_id: orderId });
   // also remove from placed list
   placedOrders = placedOrders.filter(o => o.oid !== orderId);
   renderPlacedTable();
@@ -1167,6 +1251,91 @@ function rcCard(rc) {
   </div>`;
 }
 
+function clusterRow(c) {
+  const type = (c.failure_type||'').replace('_',' ');
+  const code = c.error_code ? ` ${c.error_code}` : '';
+  const dur = c.duration_s >= 60 ? `${Math.round(c.duration_s/60)} min` : `${Math.round(c.duration_s)}s`;
+  const outcome = [c.recovered ? `${c.recovered} auto-recovered` : '', c.unrecovered ? `${c.unrecovered} need a human` : '',
+                   c.pending ? `${c.pending} in progress` : ''].filter(Boolean).join(' · ');
+  return `<div class="clu">
+    <span class="clu-sev sev-${c.severity}">${c.severity}</span>
+    <div class="clu-main">
+      <div class="clu-title">${c.active ? '<span class="live-dot"></span>' : ''}${esc(c.service)} · ${esc(type)}${esc(code)}</div>
+      <div class="clu-sub">${esc((c.summary||'').slice(0,110))}</div>
+      <div class="clu-sub">${c.active ? 'Active' : 'Ended'} · ${dur} · ${outcome || '—'}</div>
+    </div>
+    <div class="clu-n">${c.order_count}<small>orders</small></div>
+  </div>`;
+}
+
+function warnRow(w) {
+  return `<div class="warn-row">
+    <div class="warn-top"><span><b>${esc(w.service)}</b> · <code class="rc-oid">${esc(w.order_id)}</code></span>
+      <span style="color:#FBBF24;font-weight:700">${w.lead_time_s}s before breach</span></div>
+    <div class="warn-msg">${esc(w.message)}</div>
+  </div>`;
+}
+
+function baselineRow(b) {
+  return `<tr>
+    <td><span class="ev-svc svc-${b.service}" style="display:inline-block">${esc(b.service)}</span></td>
+    <td class="tdim">${b.samples}</td>
+    <td>${b.learned ? `${b.mean_s.toFixed(2)}s ± ${b.std_s.toFixed(2)}s` : '<span class="tdim">learning…</span>'}</td>
+    <td style="color:#FBBF24;font-weight:600">${b.warn_at_s}s</td>
+    <td class="tdim">${b.sla_s}s</td>
+    <td>${b.learned ? '<span class="tok">Learned</span>' : '<span class="tdim">Default (50% of SLA)</span>'}</td>
+  </tr>`;
+}
+
+// Escalated incident with human-in-the-loop decision buttons
+function escCard(inc) {
+  const r = inc.resolution, f = inc.failure, op = inc.operator;
+  const suggested = inc.root_cause?.suggested_action;
+  const approveLabel = suggested && suggested !== 'escalate'
+    ? `Approve: ${(ACTION_ICONS[suggested] || suggested).replace(/^\S+\s/, '')}` : 'Approve: retry now';
+  const decision = op
+    ? `<div class="op-done"><b>${esc(op.by)}</b> chose <b>${esc(op.decision)}</b> ${fa(op.at)}${op.note ? ' — ' + esc(op.note) : ''}<br>Outcome: ${op.success ? '<span class="tok">✓ ' : '<span class="terr">✗ '}${esc(String(op.outcome))}</span></div>`
+    : `<div class="op-bar">
+        <button class="op-btn go" onclick="decide(${inc.id},'approve',this)">${esc(approveLabel)}</button>
+        <button class="op-btn" onclick="decide(${inc.id},'resolve',this)">Mark resolved</button>
+        <button class="op-btn no" onclick="decide(${inc.id},'reject',this)">Reject order</button>
+      </div>`;
+  return `<div class="res esc">
+    <div class="res-top"><div class="res-title">${ACTION_ICONS[r.action]||r.action}</div>
+      ${op ? '<span class="res-pill-auto">DECIDED</span>' : '<span class="res-pill-esc">NEEDS HUMAN</span>'}</div>
+    <div class="res-oid">📦 ${esc(f.order_id)} · ${esc(f.service)}</div>
+    <div class="res-desc">${esc(r.description)}</div>
+    ${decision}
+  </div>`;
+}
+
+async function decide(id, decision, btn) {
+  const note = decision === 'reject' ? (prompt('Reason for rejecting this order (recorded in the audit trail):') || '') : '';
+  const who = (() => { try { return localStorage.getItem('ofs-operator-name'); } catch { return null; } })()
+              || prompt('Your name (recorded in the audit trail):') || 'operator';
+  try { localStorage.setItem('ofs-operator-name', who); } catch {}
+  btn.parentElement.querySelectorAll('button').forEach(b => b.disabled = true);
+  const r = await postOp(`${SENTINEL}/operator/incidents/${id}/decision`, {decision, operator: who, note});
+  if (!r || r.detail) alert(r?.detail || 'Could not record the decision.');
+  await tick();
+}
+
+function auditRow(a) {
+  const d = a.detail || {};
+  const keys = ['service','failure_type','error_code','failing_hop','suggested_action','action','auto_allowed',
+                'confidence','result','outcome','note','scenario','message','reason','fallback_reason'];
+  const parts = keys.filter(k => d[k] !== undefined && d[k] !== null && d[k] !== '')
+    .map(k => `<span class="tdim">${k}:</span> ${esc(typeof d[k] === 'number' && k === 'confidence' ? Math.round(d[k]*100)+'%' : String(d[k])).slice(0,140)}`);
+  const actorCls = a.actor.startsWith('operator') ? 'eb-warn' : (a.actor === 'gemini' || a.actor === 'claude') ? 'eb-info' : 'eb-ok';
+  return `<tr>
+    <td class="tdim" style="white-space:nowrap">${ft(a.ts)}</td>
+    <td><span class="ev-bdg ${actorCls}">${esc(a.actor)}</span></td>
+    <td style="font-weight:600;white-space:nowrap">${esc(a.action.replace(/_/g,' '))}</td>
+    <td class="tid">${esc(a.order_id || '—')}</td>
+    <td style="font-size:.73rem;line-height:1.6">${parts.join(' · ') || '<span class="tdim">—</span>'}</td>
+  </tr>`;
+}
+
 function resCard(r) {
   // `success` = the order was actually recovered; a retry that ran out of
   // attempts was automated but still needs a human
@@ -1185,7 +1354,7 @@ function emptyState(icon,msg){ return `<div class="empty"><div class="ei">${icon
 // ── RESET ALL DATA ─────────────────────────────────────────────────────────
 async function resetAll() {
   if(!confirm('Clear ALL orders, failures, events and reset metrics to zero?')) return;
-  const r = await post(`${SENTINEL}/reset`);
+  const r = await postOp(`${SENTINEL}/reset`);
   if(!r) { alert('Could not reach Sentinel on port 9000'); return; }
   placedOrders = [];
   lastRenderedOrder = null;
@@ -1204,7 +1373,7 @@ function changed(key, val) {
 }
 
 async function tick() {
-  const [metrics, events, failures, rcs, resolutions, orders, feedback] = await Promise.all([
+  const [metrics, events, failures, rcs, resolutions, orders, feedback, incidents, clusters, warnings, baselines, audit] = await Promise.all([
     api('/dashboard/metrics'),
     api('/dashboard/events?limit=80'),
     api('/dashboard/failures?limit=50'),
@@ -1212,6 +1381,11 @@ async function tick() {
     api('/dashboard/resolutions?limit=50'),
     api('/dashboard/orders'),
     api('/dashboard/feedback'),
+    api('/dashboard/incidents?limit=60'),
+    api('/dashboard/clusters'),
+    api('/dashboard/warnings?limit=20'),
+    api('/dashboard/baselines'),
+    api('/dashboard/audit?limit=150'),
   ]);
 
   const cs = $('cstatus');
@@ -1235,6 +1409,19 @@ async function tick() {
   S.resolutions = resolutions?.resolutions || [];
   S.orders      = orders?.orders      || [];
   S.feedback    = feedback            || {};
+  S.incidents   = incidents?.incidents || [];
+
+  if (changed('clusters', clusters))
+    $('ov-clusters').innerHTML = (clusters?.clusters||[]).slice(0,8).map(clusterRow).join('') || emptyState('✅','No incidents');
+  if (changed('warnings', warnings))
+    $('ov-warn').innerHTML = (warnings?.warnings||[]).slice(0,8).map(warnRow).join('') || emptyState('⏱️','No predicted breaches');
+  if (changed('baselines', baselines))
+    $('ov-base').innerHTML = (baselines?.baselines||[]).map(baselineRow).join('');
+  if (changed('audit', audit)) {
+    const rows = audit?.audit || [];
+    $('audit-count').textContent = `${metrics.storage?.audit_entries ?? rows.length} entries · showing latest ${rows.length}`;
+    $('audit-body').innerHTML = rows.map(auditRow).join('') || `<tr><td colspan="5">${emptyState('📜','No audit entries yet')}</td></tr>`;
+  }
 
   // sidebar badges
   const fBadge = $('nb-fail');
@@ -1299,11 +1486,12 @@ async function tick() {
     $('rc-list').innerHTML = S.rcs.length ? S.rcs.map(rcCard).join('') : emptyState('🔍','No root causes yet');
 
   // resolutions — only re-render if changed
-  if (changed('resolutions', S.resolutions)) {
+  if (changed('resolutions', [S.resolutions, S.incidents])) {
     const rauto = S.resolutions.filter(r=>r.success);
-    const resc  = S.resolutions.filter(r=>!r.success);
+    // escalations come from incidents, so each card can carry operator decision buttons
+    const resc  = S.incidents.filter(i=>!i.resolution.success);
     $('res-auto').innerHTML = rauto.length ? rauto.map(resCard).join('') : emptyState('🟢','Nothing auto-resolved yet');
-    $('res-esc').innerHTML  = resc.length  ? resc.map(resCard).join('')  : emptyState('🔴','No escalations yet');
+    $('res-esc').innerHTML  = resc.length  ? resc.map(escCard).join('')  : emptyState('🔴','No escalations yet');
   }
 
   // feedback

@@ -65,6 +65,16 @@ SCENARIOS = {
         "fault": {"type": "credit"},
         "description": "Payment rejects order — customer credit limit exceeded"
     },
+    "payment_401": {
+        "service": "payment",
+        "fault": {"type": "401"},
+        "description": "Payment rejects calls — service access token expired (HTTP 401)"
+    },
+    "provisioning_delay": {
+        "service": "provisioning",
+        "fault": {"type": "delay"},
+        "description": "Provisioning hangs mid-activation — SLA breach (stuck order)"
+    },
     "notification_500": {
         "service": "notification",
         "fault": {"type": "500"},

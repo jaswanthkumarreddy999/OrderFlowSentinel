@@ -58,6 +58,8 @@ class TelemetryCollector:
             "latest_event": events[-1].event,
             # Did the order make it through activation (possibly after recovery)?
             "activated":   any(e.event == "order_activated" for e in events),
+            # The gateway has returned a result for the order (pipeline finished)
+            "completed":   any(e.event == "order_completed" for e in events),
         }
 
 

@@ -13,6 +13,7 @@ node_modules/
 *.log
 evaluation/results/
 data/*.db
+data/*.db-*
 
 # Virtusa-provided materials are confidential ("for Virtusa/client use only")
 # — keep them local, never push them to GitHub. Our own deck stays tracked.

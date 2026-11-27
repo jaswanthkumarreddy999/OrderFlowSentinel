@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-from simulator.services.common import emit_event, FaultState, TruthLog, make_router
+from simulator.services.common import emit_event, FaultState, TruthLog, make_router, stage_started
 
 SERVICE = "notification"
 app = FastAPI(title="Notification Service")
@@ -26,6 +26,7 @@ class NotificationPayload(BaseModel):
 
 @app.post("/send")
 async def send_notification(payload: NotificationPayload, request: Request):
+    await stage_started(SERVICE, payload.order_id, request)
     if fault.fires("500"):
         truth.record(payload.order_id, "api_error", request, code=500,
                      reason="notification service crash")

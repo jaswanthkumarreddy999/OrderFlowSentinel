@@ -7,7 +7,9 @@ from pydantic import BaseModel
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
-from simulator.services.common import emit_event, FaultState, TruthLog, make_router
+from simulator.services.common import (
+    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+)
 
 SERVICE = "provisioning"
 app = FastAPI(title="Provisioning Service")
@@ -169,6 +171,7 @@ async def validate_pincode_for_address(address: str):
 @app.post("/activate")
 async def activate(order: OrderPayload, request: Request):
     start = time.time()
+    await stage_started(SERVICE, order.order_id, request, start)
 
     # ── 1. Basic address sanity check ─────────────────────────────────────
     if is_bad_address(order.address):

@@ -1,36 +1,46 @@
 # sentinel/api.py
 # Main Sentinel API — receives telemetry, runs the pipeline, serves the dashboard
+#
+#   telemetry ─▶ detect ─▶ diagnose (LLM / rules) ─▶ policy ─▶ recover ─▶ feedback
+#                  ▲                                            │
+#   stage watcher ─┘ (stuck stages, predicted SLA breaches)     └▶ SQLite + audit trail
+#
+# Operator endpoints (approve / resolve / reject, reset, delete) require the
+# header  X-Operator-Key: <SENTINEL_OPERATOR_KEY>  (default for local demos:
+# "operator-demo" — set your own in production).
 
-import time
-from typing import List
-from fastapi import FastAPI
+import asyncio, os, time
+from contextlib import asynccontextmanager
+from typing import List, Optional
+
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from sentinel.telemetry.models import (
-    OrderEvent, DetectedFailure, RootCause, Resolution, FailureType
+    OrderEvent, DetectedFailure, FailureType, ResolutionAction
 )
 from sentinel.telemetry.collector import collector
 from sentinel.detection.failure_detector import detector
+from sentinel.detection.stage_watcher import watcher
 from sentinel.analysis import llm_root_cause
-from sentinel import llm
+from sentinel.analysis.clustering import cluster
+from sentinel import llm, storage
 from sentinel.resolution.resolution_engine import resolution_engine
+from sentinel.resolution.policy_engine import policy_engine
+from sentinel.resolution.actions import (
+    retry_action, reroute_action, enrich_action, token_refresh_action
+)
 from sentinel.feedback.feedback_store import feedback_store
 
-app = FastAPI(title="OrderFlow Sentinel", version="1.0.0")
+OPERATOR_KEY = os.environ.get("SENTINEL_OPERATOR_KEY", "operator-demo")
+WATCH_INTERVAL_S = 0.25
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# ── In-memory state for dashboard ──────────────────────────────────────────────
-_failures:   List[dict] = []
+# ── In-memory views (rebuilt from SQLite on start-up) ─────────────────────────
+_failures:    List[dict] = []
 _root_causes: List[dict] = []
 _resolutions: List[dict] = []
-
-# Track order data for re-submission actions
+_incidents:   List[dict] = []     # failure + root cause + resolution (+ operator) per incident
 _order_data_cache: dict = {}
 
 _metrics = {
@@ -41,21 +51,14 @@ _metrics = {
     "start_time":      time.time(),
 }
 
-
 # ── Resolution guard — prevents infinite retry loops ─────────────────────────
 # Recovery actions re-call services, which emit fresh telemetry. If the fault
 # is still there, that telemetry reports the SAME failure again; acting on it
 # would start a retry loop. So each distinct failure is handled once:
 #   key = (order_id, service, failure_type)
-# A *different* failure later in the same order (e.g. payment recovers, then
-# provisioning rejects the address) is still handled.
 # SLA delays cascade upstream, so only the first delay per order is handled.
-_handled: dict = {}          # insertion-ordered set of handled keys
+_handled: dict = {}
 _HANDLED_LIMIT = 5000
-
-# Full record per incident (failure + root cause + resolution) — used by the
-# dashboard and the evaluation harness
-_incidents: List[dict] = []
 
 
 def _guard_key(failure: DetectedFailure) -> tuple:
@@ -76,99 +79,170 @@ def _push(lst: list, item, limit: int = 500):
         lst.pop(0)
 
 
-# ── Telemetry Ingestion ────────────────────────────────────────────────────────
+def _require_operator(key: Optional[str]):
+    if key != OPERATOR_KEY:
+        raise HTTPException(status_code=401, detail="Operator key required (X-Operator-Key header)")
 
-@app.post("/telemetry/event")
-async def ingest_event(event: OrderEvent):
-    """
-    Called by every simulated service when something happens.
-    Runs the full detection → analysis → resolution pipeline.
-    """
-    collector.record(event)
 
-    # Cache order data for resolution resubmission
-    if event.order_id not in _order_data_cache:
-        _order_data_cache[event.order_id] = {}
-    if event.customer_id: _order_data_cache[event.order_id]["customer_id"] = event.customer_id
-    if event.product_id:  _order_data_cache[event.order_id]["product_id"]  = event.product_id
-    if event.quantity:    _order_data_cache[event.order_id]["quantity"]     = event.quantity
-    if event.address:     _order_data_cache[event.order_id]["address"]      = event.address
-    _order_data_cache[event.order_id]["order_id"] = event.order_id
+# ── The pipeline for one failure ──────────────────────────────────────────────
 
-    # Count unique orders
-    if event.event == "order_initiated":
-        _metrics["total_orders"] += 1
-
-    # Run detection
-    order_events = collector.get_order_events(event.order_id)
-    failure = detector.inspect(event, order_events)
-    if not failure:
-        return {"status": "received"}
-
+async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent],
+                         detected_by: str = "detector"):
     key = _guard_key(failure)
     if key in _handled:
-        return {"status": "received", "note": "failure already being handled"}
-    # Mark BEFORE the async action runs, so telemetry produced by the
-    # recovery itself can't trigger a second, concurrent resolution
+        return None
+    # Mark BEFORE any await, so telemetry produced by the recovery itself
+    # can't trigger a second, concurrent resolution
     _mark_handled(key)
 
     _metrics["total_failures"] += 1
     failure_record = failure.model_dump()
-    failure_record["recovered"] = None      # unknown until the resolution finishes
+    failure_record["recovered"] = None          # unknown until the resolution finishes
     _push(_failures, failure_record)
+    storage.audit(detected_by, "failure_detected", failure.order_id,
+                  service=failure.service, failure_type=failure.failure_type.value,
+                  error_code=failure.error_code, message=failure.error_msg)
 
-    # Root-cause analysis — Claude reads the order's event timeline;
-    # falls back to the rule knowledge base if Claude is unavailable
+    # Diagnose — an LLM reads the order's event timeline; rules if unavailable
     rc = await llm_root_cause.analyse(failure, order_events)
     _push(_root_causes, rc.model_dump())
+    storage.audit(rc.source, "diagnosed", failure.order_id,
+                  failing_hop=rc.failing_hop, cause=rc.cause, confidence=rc.confidence,
+                  suggested_action=rc.suggested_action.value,
+                  rule_action=rc.rule_action.value if rc.rule_action else None,
+                  fallback_reason=rc.fallback_reason)
 
-    # Resolution
-    order_data = _order_data_cache.get(event.order_id, {"order_id": event.order_id})
+    # Policy decision (recorded for the audit trail), then recover
+    policy = policy_engine.check(failure.failure_type, failure.service, rc.suggested_action)
+    storage.audit("policy_engine", "policy_checked", failure.order_id,
+                  action=rc.suggested_action.value, auto_allowed=policy["auto_allowed"],
+                  policy_id=policy["policy_id"], reason=policy["policy_reason"])
+
+    order_data = _order_data_cache.get(failure.order_id, {"order_id": failure.order_id})
     resolution = await resolution_engine.resolve(failure, rc, order_data)
     _push(_resolutions, resolution.model_dump())
-    failure_record["recovered"] = resolution.success   # lets the UI show recovered hops
-    _push(_incidents, {
-        "failure":    failure.model_dump(),
+    failure_record["recovered"] = resolution.success
+    storage.audit("sentinel", "auto_recovered" if resolution.success else
+                  ("recovery_failed" if resolution.auto_applied else "escalated_to_operator"),
+                  failure.order_id, action=resolution.action.value, result=resolution.result)
+
+    incident = {
+        "failure":    failure_record,
         "root_cause": rc.model_dump(),
         "resolution": resolution.model_dump(),
-    }, limit=5000)
+        "detected_by": detected_by,
+        "operator":   None,
+    }
+    incident["id"] = storage.save_incident(incident)
+    _push(_incidents, incident, limit=5000)
 
-    # Feedback
-    feedback_store.record(
-        order_id=failure.order_id,
-        action=resolution.action.value,
-        result=resolution.result or "",
-        failure_type=failure.failure_type.value,
-        success=resolution.success,
-    )
+    feedback_store.record(order_id=failure.order_id, action=resolution.action.value,
+                          result=resolution.result or "", failure_type=failure.failure_type.value,
+                          success=resolution.success)
+    _metrics["auto_resolved" if resolution.success else "escalated"] += 1
 
-    if resolution.success:
-        _metrics["auto_resolved"] += 1
-    else:
-        _metrics["escalated"] += 1
-
-    # Log to console
     icon = "🔧" if resolution.success else "🚨"
-    print(f"  {icon} [{failure.failure_type.value.upper()}] "
-          f"Order {event.order_id} @ {failure.service} → {resolution.action.value} "
-          f"({resolution.result})")
+    print(f"  {icon} [{failure.failure_type.value.upper()}] Order {failure.order_id} @ "
+          f"{failure.service} → {resolution.action.value} ({resolution.result}) "
+          f"[diagnosed by {rc.source}, detected by {detected_by}]")
+    return incident
 
+
+# ── Background stage watcher ──────────────────────────────────────────────────
+
+async def _watch_loop():
+    while True:
+        try:
+            await asyncio.sleep(WATCH_INTERVAL_S)
+            orders = {oid: collector.get_order_events(oid)
+                      for oid in collector.get_active_orders(window_seconds=120)}
+            before = len(watcher.warnings)
+            for breach in watcher.scan(orders):
+                asyncio.create_task(handle_failure(
+                    breach, collector.get_order_events(breach.order_id), detected_by="stage_watcher"))
+            for w in watcher.warnings[before:]:
+                storage.audit("stage_watcher", "sla_breach_predicted", w["order_id"],
+                              service=w["service"], elapsed_s=w["elapsed_s"],
+                              lead_time_s=w["lead_time_s"], message=w["message"])
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:                    # never let the watcher die
+            print(f"  [watcher] error: {e}")
+
+
+def _restore_from_storage():
+    """Rebuild the in-memory views from SQLite so history survives restarts."""
+    for inc in storage.load_incidents():
+        _incidents.append(inc)
+        _failures.append(inc["failure"])
+        _root_causes.append(inc["root_cause"])
+        _resolutions.append(inc["resolution"])
+        res = inc["resolution"]
+        _metrics["total_failures"] += 1
+        _metrics["auto_resolved" if res.get("success") else "escalated"] += 1
+        f = inc["failure"]
+        feedback_store.record(order_id=f["order_id"], action=res["action"],
+                              result=res.get("result") or "", failure_type=f["failure_type"],
+                              success=bool(res.get("success")))
+    for lst in (_failures, _root_causes, _resolutions):
+        del lst[:-500]
+    if _incidents:
+        print(f"  [storage] restored {len(_incidents)} incidents from {storage.DB_PATH}")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    _restore_from_storage()
+    storage.audit("sentinel", "started", llm=llm.status().get("provider") or "rules")
+    task = asyncio.create_task(_watch_loop())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="OrderFlow Sentinel", version="2.0.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+# ── Telemetry ingestion ───────────────────────────────────────────────────────
+
+@app.post("/telemetry/event")
+async def ingest_event(event: OrderEvent):
+    """Called by every service. Records the event, learns baselines, detects failures."""
+    collector.record(event)
+    watcher.observe_event(event)
+
+    cache = _order_data_cache.setdefault(event.order_id, {"order_id": event.order_id})
+    for k in ("customer_id", "product_id", "quantity", "address"):
+        if getattr(event, k):
+            cache[k] = getattr(event, k)
+
+    if event.event == "order_initiated":
+        _metrics["total_orders"] += 1
+
+    order_events = collector.get_order_events(event.order_id)
+    failure = detector.inspect(event, order_events)
+    if failure:
+        await handle_failure(failure, order_events)
     return {"status": "received"}
 
 
-# ── Dashboard API ──────────────────────────────────────────────────────────────
+# ── Dashboard API ─────────────────────────────────────────────────────────────
 
 @app.get("/dashboard/metrics")
 async def get_metrics():
-    uptime = round(time.time() - _metrics["start_time"])
     total_f = _metrics["total_failures"] or 1
+    awaiting = sum(1 for i in _incidents
+                   if not i["resolution"].get("success") and not i.get("operator"))
     return {
         **_metrics,
-        "uptime_seconds": uptime,
+        "uptime_seconds": round(time.time() - _metrics["start_time"]),
         "auto_resolve_rate": round(_metrics["auto_resolved"] / total_f * 100, 1),
-        "escalation_rate":   round(_metrics["escalated"]    / total_f * 100, 1),
+        "escalation_rate":   round(_metrics["escalated"] / total_f * 100, 1),
+        "awaiting_operator": awaiting,
+        "early_warnings":    len(watcher.warnings),
         "feedback_stats":    feedback_store.get_stats(),
         "llm":               llm.status(),
+        "storage":           storage.stats(),
     }
 
 
@@ -184,8 +258,31 @@ async def get_resolutions(limit: int = 20):
 
 @app.get("/dashboard/incidents")
 async def get_incidents(limit: int = 500):
-    """Failure + root cause + resolution for each incident, newest first."""
+    """Failure + root cause + resolution (+ operator decision) per incident, newest first."""
     return {"incidents": list(reversed(_incidents))[:limit]}
+
+
+@app.get("/dashboard/clusters")
+async def get_clusters():
+    """Correlated failures grouped into incidents (blast radius, active or not)."""
+    return {"clusters": cluster(_failures)}
+
+
+@app.get("/dashboard/warnings")
+async def get_warnings(limit: int = 50):
+    """Predicted SLA breaches raised before the breach happened."""
+    return {"warnings": list(reversed(watcher.warnings))[:limit]}
+
+
+@app.get("/dashboard/baselines")
+async def get_baselines():
+    """Learned normal processing time per stage, and the early-warning threshold."""
+    return {"baselines": [b.to_dict() for b in watcher.baselines.values()]}
+
+
+@app.get("/dashboard/audit")
+async def get_audit(limit: int = 200, order_id: Optional[str] = None):
+    return {"audit": storage.get_audit(limit, order_id)}
 
 
 @app.get("/dashboard/root_causes")
@@ -195,15 +292,13 @@ async def get_root_causes(limit: int = 20):
 
 @app.get("/dashboard/events")
 async def get_events(limit: int = 30):
-    events = collector.get_recent_events(limit)
-    return {"events": [e.model_dump() for e in events]}
+    return {"events": [e.model_dump() for e in collector.get_recent_events(limit)]}
 
 
 @app.get("/dashboard/orders")
 async def get_orders():
     order_ids = collector.get_active_orders(window_seconds=600)
-    summaries = [collector.get_order_summary(oid) for oid in order_ids]
-    return {"orders": summaries}
+    return {"orders": [collector.get_order_summary(oid) for oid in order_ids]}
 
 
 @app.get("/dashboard/feedback")
@@ -218,14 +313,13 @@ async def get_feedback():
 
 @app.get("/dashboard/policies")
 async def get_policies():
-    """Return all defined resolution policies — compliance transparency."""
-    from sentinel.resolution.policy_engine import policy_engine
+    """All resolution policies — compliance transparency."""
     return {"policies": policy_engine.get_all_policies()}
 
 
 @app.get("/dashboard/market")
 async def get_market_data():
-    """Market size context for the dashboard — from Jatayu S6 PPT data."""
+    """Market size context for the dashboard — from the Jatayu S6 use-case document."""
     return {
         "market_name": "Global Order Management Market",
         "unit": "Billion USD",
@@ -233,12 +327,9 @@ async def get_market_data():
         "projection_year": 2030,
         "projection_value": 199.1,
         "data_points": [
-            {"year": 2024, "value": 72.4},
-            {"year": 2025, "value": 89.7},
-            {"year": 2026, "value": 101.2},
-            {"year": 2027, "value": 119.8},
-            {"year": 2028, "value": 142.1},
-            {"year": 2029, "value": 168.3},
+            {"year": 2024, "value": 72.4}, {"year": 2025, "value": 89.7},
+            {"year": 2026, "value": 101.2}, {"year": 2027, "value": 119.8},
+            {"year": 2028, "value": 142.1}, {"year": 2029, "value": 168.3},
             {"year": 2030, "value": 199.1},
         ],
         "source": "Jatayu Season 6 Use Case Document",
@@ -247,54 +338,130 @@ async def get_market_data():
             "the rise in e-commerce and digital services. Projected to reach "
             "$199.1B by 2030 at ~16.6% CAGR — highlighting the urgent need "
             "for intelligent solutions like OrderFlow Sentinel."
-        )
+        ),
     }
 
 
 @app.get("/health")
 async def health():
-    return {"service": "sentinel", "status": "ok", "llm": llm.status()}
+    return {"service": "sentinel", "status": "ok", "llm": llm.status(), "storage": storage.stats()}
 
 
 @app.get("/llm/status")
 async def llm_status():
-    """Whether diagnosis uses Claude or the rule engine, and call statistics."""
+    """Which LLM provider diagnoses (or the rule engine), and call statistics."""
     return llm.status()
 
 
+# ── Operator actions (authenticated) ──────────────────────────────────────────
+
+class Decision(BaseModel):
+    decision: str                 # "approve" | "resolve" | "reject"
+    operator: str = "operator"
+    note: str = ""
+
+
+_ACTIONS = {
+    ResolutionAction.RETRY.value:           retry_action,
+    ResolutionAction.REROUTE.value:         reroute_action,
+    ResolutionAction.ENRICH_RESUBMIT.value: enrich_action,
+    ResolutionAction.TOKEN_REFRESH.value:   token_refresh_action,
+}
+
+
+@app.post("/operator/incidents/{incident_id}/decision")
+async def operator_decision(incident_id: int, body: Decision,
+                            x_operator_key: Optional[str] = Header(None)):
+    """
+    Human-in-the-loop decision on an escalated incident.
+      approve — run the suggested fix now (a retry, if the suggestion was "escalate")
+      resolve — the operator fixed it outside Sentinel
+      reject  — cancel the order
+    Every decision is written to the audit trail and the feedback store.
+    """
+    _require_operator(x_operator_key)
+    inc = next((i for i in _incidents if i.get("id") == incident_id), None)
+    if inc is None:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    if body.decision not in ("approve", "resolve", "reject"):
+        raise HTTPException(status_code=400, detail="decision must be approve, resolve or reject")
+    if inc.get("operator"):
+        raise HTTPException(status_code=409, detail="A decision was already recorded for this incident")
+
+    f, rc = inc["failure"], inc["root_cause"]
+    outcome, success = body.decision, body.decision != "reject"
+    if body.decision == "approve":
+        failure = DetectedFailure(**{k: v for k, v in f.items() if k in DetectedFailure.model_fields})
+        suggested = rc.get("suggested_action")
+        module = _ACTIONS.get(suggested, retry_action)
+        order_data = _order_data_cache.get(f["order_id"], {"order_id": f["order_id"]})
+        res = await module.execute(failure, order_data)
+        success, outcome = res.success, res.result or res.description[:80]
+
+    inc["operator"] = {"decision": body.decision, "by": body.operator, "note": body.note,
+                       "at": time.time(), "outcome": outcome, "success": success}
+    storage.update_incident(incident_id, inc)
+    storage.audit(f"operator:{body.operator}", f"operator_{body.decision}", f["order_id"],
+                  incident_id=incident_id, note=body.note, outcome=outcome, success=success)
+    feedback_store.record(order_id=f["order_id"], action=f"operator_{body.decision}",
+                          result=str(outcome), failure_type=f["failure_type"],
+                          success=bool(success) and body.decision != "reject")
+    return {"incident_id": incident_id, "operator": inc["operator"]}
+
+
 @app.post("/reset")
-async def reset_all():
-    """Clear all in-memory data — failures, resolutions, events, metrics."""
-    _failures.clear()
-    _root_causes.clear()
-    _resolutions.clear()
-    _incidents.clear()
+async def reset_all(x_operator_key: Optional[str] = Header(None)):
+    """Clear incidents, events and metrics (the audit trail is kept, and records the reset)."""
+    _require_operator(x_operator_key)
+    for lst in (_failures, _root_causes, _resolutions, _incidents):
+        lst.clear()
     _order_data_cache.clear()
     _handled.clear()
     collector._events.clear()
     collector._all_events.clear()
     feedback_store._records.clear()
     feedback_store._stats.clear()
-    _metrics["total_orders"]   = 0
-    _metrics["total_failures"] = 0
-    _metrics["auto_resolved"]  = 0
-    _metrics["escalated"]      = 0
-    _metrics["start_time"]     = time.time()
+    watcher.reset()
+    storage.clear_incidents()
+    for k in ("total_orders", "total_failures", "auto_resolved", "escalated"):
+        _metrics[k] = 0
+    _metrics["start_time"] = time.time()
+    storage.audit("operator", "reset_all_data")
     return {"status": "reset", "message": "All data cleared"}
 
 
+@app.post("/delete-order")
+async def delete_order(payload: dict, x_operator_key: Optional[str] = Header(None)):
+    """Remove a single order and all its associated data."""
+    _require_operator(x_operator_key)
+    order_id = payload.get("order_id")
+    if not order_id:
+        return {"error": "order_id required"}
+    collector._events.pop(order_id, None)
+    collector._all_events = [e for e in collector._all_events if e.order_id != order_id]
+
+    global _failures, _root_causes, _resolutions, _incidents
+    removed = [f for f in _failures if f.get("order_id") == order_id]
+    _failures    = [f for f in _failures if f.get("order_id") != order_id]
+    _root_causes = [r for r in _root_causes if r.get("order_id") != order_id]
+    _resolutions = [r for r in _resolutions if r.get("order_id") != order_id]
+    _incidents   = [i for i in _incidents if i["failure"].get("order_id") != order_id]
+    _metrics["total_failures"] = max(0, _metrics["total_failures"] - len(removed))
+    _order_data_cache.pop(order_id, None)
+    storage.delete_order(order_id)
+    storage.audit("operator", "order_deleted", order_id)
+    return {"deleted": order_id, "failures_removed": len(removed)}
 
 
-# ── Proxy endpoints for Fault Injector (avoids browser CORS on port 8010) ──
+# ── Proxy endpoints (dashboard talks only to port 9000) ───────────────────────
 
 import httpx as _httpx
-
 from simulator.config import INJECTOR_URL, SERVICE_URLS
 
 
 @app.post("/proxy/order")
 async def proxy_order(payload: dict):
-    """Forward an order to the API Gateway — lets the dashboard call only port 9000."""
+    """Forward an order to the API Gateway."""
     try:
         async with _httpx.AsyncClient(timeout=60.0) as client:
             r = await client.post(f"{SERVICE_URLS['api_gateway']}/order", json=payload)
@@ -310,6 +477,7 @@ async def proxy_inject(scenario: str):
     try:
         async with _httpx.AsyncClient(timeout=5.0) as client:
             r = await client.post(f"{INJECTOR_URL}/inject/{scenario}")
+            storage.audit("operator", "fault_injected", scenario=scenario)
             return r.json()
     except Exception as e:
         return {"error": str(e)}
@@ -320,38 +488,10 @@ async def proxy_clear_all():
     try:
         async with _httpx.AsyncClient(timeout=5.0) as client:
             r = await client.post(f"{INJECTOR_URL}/clear_all")
+            storage.audit("operator", "faults_cleared")
             return r.json()
     except Exception as e:
         return {"error": str(e)}
-
-
-@app.post("/delete-order")
-async def delete_order(payload: dict):
-    """Remove a single order and all its associated data from memory."""
-    order_id = payload.get("order_id")
-    if not order_id:
-        return {"error": "order_id required"}
-
-    # Remove from telemetry collector
-    if order_id in collector._events:
-        del collector._events[order_id]
-    collector._all_events = [e for e in collector._all_events if e.order_id != order_id]
-
-    # Remove from in-memory lists
-    global _failures, _root_causes, _resolutions, _incidents
-    removed_f = [f for f in _failures    if f.get("order_id") == order_id]
-    _failures    = [f for f in _failures    if f.get("order_id") != order_id]
-    _root_causes = [r for r in _root_causes if r.get("order_id") != order_id]
-    _resolutions = [r for r in _resolutions if r.get("order_id") != order_id]
-    _incidents   = [i for i in _incidents if i["failure"].get("order_id") != order_id]
-
-    # Adjust metrics
-    if removed_f:
-        _metrics["total_failures"] = max(0, _metrics["total_failures"] - len(removed_f))
-    if order_id in _order_data_cache:
-        del _order_data_cache[order_id]
-
-    return {"deleted": order_id, "failures_removed": len(removed_f)}
 
 
 if __name__ == "__main__":

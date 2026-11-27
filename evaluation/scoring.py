@@ -66,7 +66,7 @@ def _stats(values: List[float]) -> Optional[dict]:
             "max_s": round(max(values), 3), "n": len(values)}
 
 
-def score(truth_entries: List[dict], incidents: List[dict]) -> dict:
+def score(truth_entries: List[dict], incidents: List[dict], warnings: Optional[List[dict]] = None) -> dict:
     truths = first_attempt_truths(truth_entries)
     detections = {}
     for inc in incidents:
@@ -140,6 +140,22 @@ def score(truth_entries: List[dict], incidents: List[dict]) -> dict:
             compared += 1
             agree += rc["rule_action"] == rc["suggested_action"]
 
+    # Early warning: how many real SLA breaches were predicted before they happened
+    delay_truths = {k: t for k, t in truths.items() if k[2] == "delay"}
+    leads = []
+    for (oid, svc, _), t in delay_truths.items():
+        ws = [w for w in (warnings or []) if w["order_id"] == oid and w["service"] == svc
+              and w["raised_at"] < t["onset"]]
+        if ws:
+            leads.append(t["onset"] - min(w["raised_at"] for w in ws))
+    early_warning = {
+        "delays": len(delay_truths),
+        "predicted": len(leads),
+        "predicted_pct": _pct(len(leads), len(delay_truths)),
+        "mean_lead_s": round(mean(leads), 2) if leads else None,
+        "warnings_total": len(warnings or []),
+    }
+
     all_tp = sum(v["tp"] for v in per_type.values())
     all_fp = sum(v["fp"] for v in per_type.values())
     all_fn = sum(v["fn"] for v in per_type.values())
@@ -166,5 +182,6 @@ def score(truth_entries: List[dict], incidents: List[dict]) -> dict:
         "false_auto_action_rate_pct": _pct(len(false_auto), auto_actions) if auto_actions else 0.0,
         "false_auto_details": false_auto,
         "diagnosed_by": diagnosed_by,
+        "early_warning": early_warning,
         "llm_rule_agreement_pct": _pct(agree, compared),
     }

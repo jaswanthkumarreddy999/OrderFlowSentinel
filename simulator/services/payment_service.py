@@ -7,11 +7,13 @@ from pydantic import BaseModel
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
-from simulator.services.common import emit_event, FaultState, TruthLog, make_router
+from simulator.services.common import (
+    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+)
 
 SERVICE = "payment"
 app = FastAPI(title="Payment Service")
-fault = FaultState()      # types: None | "504" | "500" | "delay" | "credit"
+fault = FaultState()      # types: None | "504" | "500" | "401" | "delay" | "credit"
 truth = TruthLog(SERVICE)
 app.include_router(make_router(SERVICE, fault, truth))
 
@@ -43,6 +45,13 @@ async def _api_error(order_id: str, request: Request, code: int, error: str, det
 @app.post("/charge")
 async def charge(order: OrderPayload, request: Request):
     start = time.time()
+    await stage_started(SERVICE, order.order_id, request, start)
+
+    # Expired-token fault: only calls carrying a freshly issued token get through
+    if fault.type == "401" and not has_valid_token(request) and fault.fires("401"):
+        return await _api_error(order.order_id, request, 401,
+                                "Unauthorized — service access token expired",
+                                "Unauthorized")
 
     if fault.fires("504"):
         return await _api_error(order.order_id, request, 504,

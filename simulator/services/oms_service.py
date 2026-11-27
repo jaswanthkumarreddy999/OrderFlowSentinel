@@ -7,7 +7,9 @@ from pydantic import BaseModel
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
-from simulator.services.common import emit_event, FaultState, TruthLog, make_router
+from simulator.services.common import (
+    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+)
 
 SERVICE = "oms"
 app = FastAPI(title="OMS Service")
@@ -29,6 +31,7 @@ class Order(BaseModel):
 @app.post("/order")
 async def receive_order(order: Order, request: Request):
     start = time.time()
+    await stage_started(SERVICE, order.order_id, request, start)
     await emit_event({
         "order_id": order.order_id,
         "service": SERVICE,

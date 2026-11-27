@@ -1,0 +1,25 @@
+# OrderFlow Sentinel — one-command deployment
+#
+#   docker compose up --build        then open http://localhost:3000
+#
+# LLM keys are passed through from your environment (never baked into the
+# image). Leave them unset to run on the rule engine.
+services:
+  orderflow-sentinel:
+    build: .
+    image: orderflow-sentinel:latest
+    container_name: orderflow-sentinel
+    ports:
+      - "3000:3000"   # dashboard
+      - "9000:9000"   # Sentinel API (docs at /docs)
+      - "8001:8001"   # API gateway
+      - "8010:8010"   # fault injector
+    environment:
+      - GEMINI_API_KEY
+      - GEMINI_API_KEYS
+      - ANTHROPIC_API_KEY
+      - SENTINEL_OPERATOR_KEY=${SENTINEL_OPERATOR_KEY:-operator-demo}
+      - SENTINEL_LLM=${SENTINEL_LLM:-auto}
+    volumes:
+      - ./data:/app/data       # incidents + audit trail survive restarts
+    restart: unless-stopped
