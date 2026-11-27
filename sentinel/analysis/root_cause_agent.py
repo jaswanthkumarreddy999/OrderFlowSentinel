@@ -1,0 +1,138 @@
+# sentinel/analysis/root_cause_agent.py
+# Maps a detected failure to its probable root cause with a human-readable explanation
+
+from sentinel.telemetry.models import (
+    DetectedFailure, RootCause, FailureType, ResolutionAction
+)
+
+# Root-cause knowledge base:
+# Maps (failure_type, service, error_code_range) → (cause, evidence_template, action)
+KNOWLEDGE_BASE = [
+    {
+        "match": lambda f: f.failure_type == FailureType.API_ERROR and f.error_code == 504,
+        "cause": "Downstream gateway timeout — the target service did not respond within the expected window.",
+        "evidence": "HTTP 504 from {service}. Likely causes: network partition, backend overload, or gateway misconfiguration.",
+        "action": ResolutionAction.RETRY,
+        "confidence": 0.90
+    },
+    {
+        "match": lambda f: f.failure_type == FailureType.API_ERROR and f.error_code == 503,
+        "cause": "Service temporarily unavailable — the target service is overloaded or down.",
+        "evidence": "HTTP 503 from {service}. Backend likely restarting or under high load. Safe to retry after back-off.",
+        "action": ResolutionAction.RETRY,
+        "confidence": 0.88
+    },
+    {
+        "match": lambda f: f.failure_type == FailureType.API_ERROR and f.error_code == 500,
+        "cause": "Internal server error — the target service threw an unhandled exception.",
+        "evidence": "HTTP 500 from {service}. Could be transient (DB spike, memory pressure). Retry advised; escalate if persistent.",
+        "action": ResolutionAction.RETRY,
+        "confidence": 0.75
+    },
+    {
+        "match": lambda f: f.failure_type == FailureType.API_ERROR and f.error_code == 429,
+        "cause": "Rate limit exceeded — too many requests sent to the service in a short window.",
+        "evidence": "HTTP 429 from {service}. Must throttle request rate and re-route or wait for quota reset.",
+        "action": ResolutionAction.REROUTE,
+        "confidence": 0.95
+    },
+    {
+        "match": lambda f: f.failure_type == FailureType.API_ERROR and f.error_code in (401, 403),
+        "cause": "Authentication / authorization failure — token expired or insufficient permissions.",
+        "evidence": "HTTP {error_code} from {service}. Refresh the auth token and retry.",
+        "action": ResolutionAction.TOKEN_REFRESH,
+        "confidence": 0.92
+    },
+    {
+        "match": lambda f: (
+            f.failure_type == FailureType.REJECTION
+            and f.error_msg and "address" in f.error_msg.lower()
+        ),
+        "cause": "Address validation failure — the shipping address could not be matched to a known format.",
+        "evidence": "Rejection from {service}: '{error_msg}'. Address likely missing postcode or contains invalid characters. Fixable by normalisation.",
+        "action": ResolutionAction.ENRICH_RESUBMIT,
+        "confidence": 0.85
+    },
+    {
+        "match": lambda f: (
+            f.failure_type == FailureType.REJECTION
+            and f.error_msg and "credit" in f.error_msg.lower()
+        ),
+        "cause": "Credit limit exceeded — order total exceeds customer's approved credit.",
+        "evidence": "Rejection from {service}: '{error_msg}'. Requires manual credit review or order reduction.",
+        "action": ResolutionAction.ESCALATE,
+        "confidence": 0.90
+    },
+    {
+        "match": lambda f: (
+            f.failure_type == FailureType.REJECTION
+            and f.error_msg and ("stock" in f.error_msg.lower() or "inventory" in f.error_msg.lower())
+        ),
+        "cause": "Insufficient stock — the requested quantity is not available in inventory.",
+        "evidence": "Rejection from {service}: '{error_msg}'. Requires manual fulfilment decision or backorder.",
+        "action": ResolutionAction.ESCALATE,
+        "confidence": 0.92
+    },
+    {
+        "match": lambda f: (
+            f.failure_type == FailureType.REJECTION
+            and f.error_msg and "duplicate" in f.error_msg.lower()
+        ),
+        "cause": "Duplicate order detected — this order ID or customer/product combination already exists.",
+        "evidence": "Rejection from {service}: '{error_msg}'. Likely a retry loop or client-side double-submit.",
+        "action": ResolutionAction.ESCALATE,
+        "confidence": 0.88
+    },
+    {
+        "match": lambda f: f.failure_type == FailureType.DELAY,
+        "cause": "Processing delay beyond SLA threshold — the stage took longer than the agreed time window.",
+        "evidence": "{error_msg}. May indicate queue backlog, resource contention, or a stalled callback.",
+        "action": ResolutionAction.ESCALATE,
+        "confidence": 0.80
+    },
+]
+
+# Fallback
+_FALLBACK = {
+    "cause": "Unknown failure — no matching rule in knowledge base.",
+    "evidence": "Event from {service}: {error_msg}. Manual investigation required.",
+    "action": ResolutionAction.ESCALATE,
+    "confidence": 0.40
+}
+
+
+class RootCauseAgent:
+
+    def analyse(self, failure: DetectedFailure) -> RootCause:
+        fmt = {
+            "service":    failure.service,
+            "error_msg":  failure.error_msg or "",
+            "error_code": failure.error_code or "",
+        }
+
+        for rule in KNOWLEDGE_BASE:
+            try:
+                if rule["match"](failure):
+                    return RootCause(
+                        order_id=failure.order_id,
+                        failing_hop=failure.service,
+                        cause=rule["cause"],
+                        evidence=rule["evidence"].format(**fmt),
+                        confidence=rule["confidence"],
+                        suggested_action=rule["action"]
+                    )
+            except Exception:
+                continue
+
+        return RootCause(
+            order_id=failure.order_id,
+            failing_hop=failure.service,
+            cause=_FALLBACK["cause"],
+            evidence=_FALLBACK["evidence"].format(**fmt),
+            confidence=_FALLBACK["confidence"],
+            suggested_action=_FALLBACK["action"]
+        )
+
+
+# Singleton
+root_cause_agent = RootCauseAgent()

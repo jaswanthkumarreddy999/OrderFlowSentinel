@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node (no JS build is used; guard against accidental installs)
+node_modules/
+
+# Local / generated
+.env
+*.log
+evaluation/results/
+data/*.db
+
+# Virtusa-provided materials are confidential ("for Virtusa/client use only")
+# — keep them local, never push them to GitHub. Our own deck stays tracked.
+docs/1.Use case Details.pdf
+docs/2. Solution Idea Template Stage 1.pptx
+docs/4.Jatayu Season 6 Stage wise  Overview v.2.docx.pdf
+docs/5. Reference Idea Solution.pdf
+docs/Sample Architecture Document.doc
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+~$*

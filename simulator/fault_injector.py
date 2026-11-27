@@ -1,0 +1,151 @@
+# simulator/fault_injector.py
+# Fault Injector — inject / clear failures in any service via CLI or API,
+# and collect the ground-truth log of failures the services really produced.
+
+import httpx
+from typing import Optional
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from simulator.config import SERVICE_URLS, FAULTABLE_SERVICES
+
+app = FastAPI(title="Fault Injector")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# All injectable fault scenarios
+SCENARIOS = {
+    "payment_504": {
+        "service": "payment",
+        "fault": {"type": "504"},
+        "description": "Payment gateway timeout (HTTP 504)"
+    },
+    "payment_500": {
+        "service": "payment",
+        "fault": {"type": "500"},
+        "description": "Payment internal server error (HTTP 500)"
+    },
+    "inventory_503": {
+        "service": "inventory",
+        "fault": {"type": "503"},
+        "description": "Inventory service unavailable (HTTP 503)"
+    },
+    "inventory_429": {
+        "service": "inventory",
+        "fault": {"type": "429"},
+        "description": "Inventory rate limit exceeded (HTTP 429)"
+    },
+    "provisioning_address": {
+        "service": "provisioning",
+        "fault": {"type": "address_reject"},
+        "description": "Provisioning rejects order — address validation failure"
+    },
+    "provisioning_504": {
+        "service": "provisioning",
+        "fault": {"type": "504"},
+        "description": "Provisioning/activation gateway timeout (HTTP 504)"
+    },
+    "oms_delay": {
+        "service": "oms",
+        "fault": {"type": "delay"},
+        "description": "OMS processing delay — SLA breach"
+    },
+    "payment_delay": {
+        "service": "payment",
+        "fault": {"type": "delay"},
+        "description": "Payment processing delay — SLA breach"
+    },
+    "oms_500": {
+        "service": "oms",
+        "fault": {"type": "500"},
+        "description": "OMS internal error (HTTP 500)"
+    },
+    "payment_credit": {
+        "service": "payment",
+        "fault": {"type": "credit"},
+        "description": "Payment rejects order — customer credit limit exceeded"
+    },
+    "notification_500": {
+        "service": "notification",
+        "fault": {"type": "500"},
+        "description": "Notification service crash (HTTP 500)"
+    },
+}
+
+
+@app.get("/scenarios")
+async def list_scenarios():
+    return {"scenarios": {k: v["description"] for k, v in SCENARIOS.items()}}
+
+
+@app.post("/inject/{scenario_name}")
+async def inject(scenario_name: str, rate: float = 1.0, seed: Optional[int] = None):
+    """
+    rate : probability the fault fires per request (1.0 = persistent outage,
+           e.g. 0.5 = flaky backend where retries can succeed)
+    seed : optional RNG seed for reproducible evaluation runs
+    """
+    if scenario_name not in SCENARIOS:
+        return {"error": f"Unknown scenario. Available: {list(SCENARIOS.keys())}"}
+    s = SCENARIOS[scenario_name]
+    url = f"{SERVICE_URLS[s['service']]}/fault"
+    payload = {**s["fault"], "rate": rate, "seed": seed}
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(url, json=payload)
+    return {"injected": scenario_name, "description": s["description"],
+            "rate": rate, "response": resp.json()}
+
+
+@app.post("/clear/{service_name}")
+async def clear_fault(service_name: str):
+    if service_name not in SERVICE_URLS:
+        return {"error": f"Unknown service: {service_name}"}
+    url = f"{SERVICE_URLS[service_name]}/fault"
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(url, json={"type": None})
+    return {"cleared": service_name, "response": resp.json()}
+
+
+@app.post("/clear_all")
+async def clear_all():
+    results = {}
+    async with httpx.AsyncClient() as client:
+        for svc in FAULTABLE_SERVICES + ["inventory_fallback"]:
+            try:
+                await client.post(f"{SERVICE_URLS[svc]}/fault", json={"type": None})
+                results[svc] = "cleared"
+            except Exception:
+                results[svc] = "unreachable"
+    return {"cleared_all": results}
+
+
+@app.get("/truth")
+async def get_truth():
+    """Ground truth: every failure each service actually produced."""
+    entries, unreachable = [], []
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        for svc in FAULTABLE_SERVICES + ["inventory_fallback"]:
+            try:
+                r = await client.get(f"{SERVICE_URLS[svc]}/truth")
+                entries.extend(r.json().get("entries", []))
+            except Exception:
+                unreachable.append(svc)
+    entries.sort(key=lambda e: e["onset"])
+    return {"entries": entries, "unreachable": unreachable}
+
+
+@app.post("/truth/clear")
+async def clear_truth():
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        for svc in FAULTABLE_SERVICES + ["inventory_fallback"]:
+            try:
+                await client.post(f"{SERVICE_URLS[svc]}/truth/clear")
+            except Exception:
+                pass
+    return {"cleared": True}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("simulator.fault_injector:app",
+                host="0.0.0.0", port=8010, reload=False)

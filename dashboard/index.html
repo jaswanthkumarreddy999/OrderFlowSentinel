@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>OrderFlow Sentinel</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',sans-serif;background:#0b0f1a;color:#dde3ee;min-height:100vh;display:flex;flex-direction:column}
+code{font-family:'Consolas',monospace;font-size:.88em}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:#0b0f1a}
+::-webkit-scrollbar-thumb{background:#1f2d40;border-radius:3px}
+
+/* ── topbar ── */
+#topbar{background:#111827;border-bottom:1px solid #1f2d40;padding:0 24px;height:52px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;position:sticky;top:0;z-index:50}
+.brand{font-size:1.05rem;font-weight:700;color:#60a5fa;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+.brand span{color:#34d399}
+.pill{display:flex;align-items:center;gap:8px;background:#0f1f2e;border:1px solid #1f3a52;padding:4px 14px;border-radius:20px;font-size:.76rem}
+.dot{width:7px;height:7px;border-radius:50%;background:#34d399;animation:blink 1.4s infinite}
+.dot.red{background:#f87171}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+#cstatus{color:#34d399;font-weight:600}
+#cstatus.dead{color:#f87171}
+#uptime{color:#475569}
+
+/* ── layout ── */
+#shell{display:flex;flex:1;min-height:0}
+
+/* ── sidebar ── */
+#sidebar{width:200px;background:#111827;border-right:1px solid #1f2d40;flex-shrink:0;padding:12px 0;display:flex;flex-direction:column;gap:1px}
+.nb{display:flex;align-items:center;gap:9px;width:100%;padding:10px 18px;background:none;border:none;color:#94a3b8;font-size:.82rem;font-weight:500;text-align:left;cursor:pointer;border-left:3px solid transparent;transition:all .12s}
+.nb:hover{background:#1a2540;color:#dde3ee}
+.nb.on{background:#1a2d44;color:#60a5fa;border-left-color:#60a5fa}
+.nb .ni{font-size:.95rem;width:18px;text-align:center}
+.nbadge{margin-left:auto;background:#ef4444;color:#fff;font-size:.62rem;font-weight:700;padding:1px 5px;border-radius:8px;display:none}
+.nbadge.show{display:block}
+.sidebar-sep{height:1px;background:#1f2d40;margin:8px 12px}
+
+/* ── main ── */
+#main{flex:1;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:18px}
+.page{display:none;flex-direction:column;gap:18px}
+.page.on{display:flex}
+
+/* ── panel ── */
+.panel{background:#111827;border:1px solid #1f2d40;border-radius:12px;overflow:hidden}
+.ph{padding:13px 18px;border-bottom:1px solid #1f2d40;display:flex;align-items:center;justify-content:space-between}
+.pt{font-size:.85rem;font-weight:700;display:flex;align-items:center;gap:7px}
+.pb{padding:18px}
+.pb.scroll{max-height:400px;overflow-y:auto}
+.pb.nop{padding:0}
+
+/* ── 2-col ── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:800px){.g2{grid-template-columns:1fr}}
+
+/* ── KPI row ── */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}}
+.kpi{background:#111827;border:1px solid #1f2d40;border-radius:11px;padding:16px 18px;position:relative;overflow:hidden}
+.kpi::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px}
+.kpi.bl::after{background:#3b82f6}.kpi.re::after{background:#ef4444}.kpi.gr::after{background:#22c55e}.kpi.ye::after{background:#eab308}.kpi.pu::after{background:#a855f7}
+.ki{font-size:1.5rem;margin-bottom:6px}
+.kv{font-size:2rem;font-weight:800;line-height:1}
+.kpi.bl .kv{color:#60a5fa}.kpi.re .kv{color:#f87171}.kpi.gr .kv{color:#4ade80}.kpi.ye .kv{color:#facc15}.kpi.pu .kv{color:#c084fc}
+.kl{font-size:.68rem;color:#64748b;margin-top:4px;text-transform:uppercase;letter-spacing:.6px}
+
+/* ── ORDER FORM ── */
+.order-form{background:#0f1b2d;border:2px solid #1f3a52;border-radius:12px;padding:24px}
+.form-title{font-size:1rem;font-weight:700;color:#60a5fa;margin-bottom:18px;display:flex;align-items:center;gap:8px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
+.field label{display:block;font-size:.72rem;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.field select,.field input[type="text"],.field input[type="number"]{
+  width:100%;padding:10px 14px;
+  background:#0b0f1a;border:1px solid #1f3a52;
+  border-radius:8px;color:#dde3ee;font-size:.85rem;
+  font-family:'Segoe UI',sans-serif;
+  transition:border-color .15s;outline:none;
+}
+.field select:focus,.field input:focus{border-color:#3b82f6}
+.field select option{background:#111827}
+.form-addr{grid-column:span 2}
+@media(max-width:600px){.form-addr{grid-column:span 1}}
+.send-btn{
+  width:100%;padding:14px;border:none;border-radius:10px;
+  background:linear-gradient(135deg,#1d4ed8,#2563eb);
+  color:#fff;font-size:.95rem;font-weight:700;cursor:pointer;
+  transition:all .15s;display:flex;align-items:center;justify-content:center;gap:8px;
+}
+.send-btn:hover{background:linear-gradient(135deg,#2563eb,#3b82f6);transform:translateY(-1px)}
+.send-btn:active{transform:none}
+.send-btn:disabled{background:#1f2d40;color:#475569;cursor:not-allowed;transform:none}
+
+/* ── order result box ── */
+.order-result{
+  margin-top:16px;padding:16px;border-radius:10px;
+  border-left:4px solid;font-size:.8rem;line-height:1.7;
+  display:none;
+}
+.order-result.show{display:block}
+.order-result.success{background:#052e16;border-color:#22c55e;color:#bbf7d0}
+.order-result.failure{background:#1a0a0a;border-color:#ef4444;color:#fecaca}
+.order-result.warn{background:#1a1400;border-color:#eab308;color:#fef08a}
+.res-line{display:flex;gap:8px;margin-bottom:2px}
+.res-key{color:#64748b;min-width:120px}
+
+/* ── pipeline ── */
+.pipeline{display:flex;align-items:center;justify-content:center;gap:6px;padding:20px;flex-wrap:wrap}
+.pip{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 14px;border-radius:10px;background:#0f1b2d;border:2px solid #1f3a52;min-width:90px;transition:all .4s;cursor:default}
+.pip.ok  {border-color:#166534;background:#052e16;box-shadow:0 0 10px rgba(34,197,94,.25)}
+.pip.bad {border-color:#dc2626;background:#3f0000;animation:pipblink .7s infinite;box-shadow:0 0 10px rgba(239,68,68,.3)}
+.pip.idle{border-color:#1f3a52;background:#0f1b2d}
+@keyframes pipblink{0%,100%{opacity:1}50%{opacity:.6}}
+.pip-icon{font-size:1.3rem}
+.pip-name{font-size:.7rem;font-weight:600;color:#94a3b8}
+.pip-st  {font-size:.65rem;margin-top:1px}
+.pip.ok  .pip-st{color:#4ade80;font-weight:600}
+.pip.bad .pip-st{color:#f87171;font-weight:600}
+.pip.idle .pip-st{color:#374151}
+.pip-arr{font-size:1rem;color:#374151}
+
+/* ── fault cards ── */
+.fault-intro{background:#1a0a0a;border:1px solid #7f1d1d;border-radius:10px;padding:14px 18px;font-size:.82rem;color:#fca5a5;line-height:1.6;margin-bottom:4px}
+.fault-intro strong{color:#f87171}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.fcard{background:#111827;border:2px solid #1f2d40;border-radius:10px;padding:16px;cursor:pointer;transition:all .15s;text-align:left;width:100%}
+.fcard:hover{border-color:#374151;background:#1a2535;transform:translateY(-1px)}
+.fcard.active{border-color:#ef4444!important;background:#1a0a0a!important}
+.fcard-icon{font-size:1.7rem;margin-bottom:7px}
+.fcard-title{font-size:.85rem;font-weight:700;color:#e2e8f0;margin-bottom:4px}
+.fcard-desc{font-size:.73rem;color:#64748b;line-height:1.5;margin-bottom:8px}
+.fcard-svc{font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:4px;display:inline-block}
+.fs-payment     {background:#2d1b0a;color:#fdba74}
+.fs-inventory   {background:#2d2a0a;color:#fde047}
+.fs-provisioning{background:#261830;color:#d8b4fe}
+.fs-oms         {background:#14302a;color:#6ee7b7}
+.clear-btn{width:100%;padding:13px;background:#052e16;border:2px solid #166534;border-radius:10px;color:#4ade80;font-size:.86rem;font-weight:700;cursor:pointer;transition:all .15s;margin-top:4px}
+.clear-btn:hover{background:#14532d}
+
+/* ── failure cards ── */
+.fc{border-radius:10px;padding:13px 15px;margin-bottom:9px;border-left:4px solid}
+.fc.api{background:#1a0a0a;border-color:#ef4444}
+.fc.delay{background:#1a1400;border-color:#eab308}
+.fc.rej{background:#1a0f00;border-color:#f97316}
+@keyframes fin{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.fc-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.fc-type{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.fc.api .fc-type{color:#f87171}.fc.delay .fc-type{color:#facc15}.fc.rej .fc-type{color:#fb923c}
+.fc-time{font-size:.68rem;color:#475569;font-family:Consolas}
+.fc-order{font-size:.78rem;font-weight:600;color:#93c5fd;margin-bottom:4px}
+.fc-svc-tag{display:inline-block;padding:1px 8px;border-radius:4px;background:#1f2d40;color:#94a3b8;font-size:.68rem;margin-bottom:6px}
+.fc-err{font-size:.77rem;color:#e2e8f0;line-height:1.5}
+.fixable-pill{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:10px;background:#052e16;color:#4ade80;font-size:.67rem;font-weight:700}
+
+/* ── root cause cards ── */
+.rc{background:#0f1b2d;border:1px solid #1f3a52;border-radius:10px;padding:14px 16px;margin-bottom:9px}
+.rc-top{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.rc-hop{padding:2px 10px;background:#1e1040;color:#c084fc;border-radius:6px;font-size:.7rem;font-weight:700}
+.rc-oid{font-family:Consolas;font-size:.7rem;color:#475569}
+.rc-conf{margin-left:auto;font-size:.72rem;font-weight:800}
+.rc-barw{height:5px;background:#1f2d40;border-radius:3px;margin-bottom:11px;overflow:hidden}
+.rc-bar{height:100%;border-radius:3px;transition:width .5s}
+.rc-lbl{font-size:.68rem;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}
+.rc-cause{font-size:.79rem;color:#e2e8f0;line-height:1.6;margin-bottom:7px}
+.rc-evidence{font-size:.74rem;color:#64748b;line-height:1.6;font-style:italic;margin-bottom:9px}
+.rc-act{display:inline-flex;align-items:center;gap:6px;background:#0c1e3f;color:#60a5fa;padding:4px 12px;border-radius:6px;font-size:.73rem;font-weight:700}
+
+/* ── resolution cards ── */
+.res{border-radius:10px;padding:13px 15px;margin-bottom:9px;border-left:4px solid}
+.res.auto{background:#052e16;border-color:#22c55e}
+.res.esc{background:#1a0a0a;border-color:#ef4444}
+.res-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+.res-title{font-size:.8rem;font-weight:700;display:flex;align-items:center;gap:6px}
+.res.auto .res-title{color:#4ade80}.res.esc .res-title{color:#f87171}
+.res-pill-auto{background:#052e16;color:#4ade80;border:1px solid #166534;padding:2px 9px;border-radius:10px;font-size:.67rem;font-weight:700}
+.res-pill-esc{background:#3f0000;color:#f87171;border:1px solid #7f1d1d;padding:2px 9px;border-radius:10px;font-size:.67rem;font-weight:700}
+.res-oid{font-family:Consolas;font-size:.71rem;color:#60a5fa;margin-bottom:5px}
+.res-desc{font-size:.75rem;color:#94a3b8;line-height:1.6;white-space:pre-wrap}
+
+/* ── event feed ── */
+.ev-row{display:grid;grid-template-columns:58px 108px 78px 1fr;align-items:center;gap:9px;padding:8px 0;border-bottom:1px solid #1a2535;font-size:.76rem}
+.ev-row:last-child{border-bottom:none}
+.ev-time{color:#475569;font-family:Consolas}
+.ev-svc{padding:2px 7px;border-radius:5px;font-size:.66rem;font-weight:700;text-align:center}
+.svc-api_gateway{background:#1e3a5f;color:#93c5fd}
+.svc-oms{background:#14302a;color:#6ee7b7}
+.svc-inventory{background:#2d2a0a;color:#fde047}
+.svc-payment{background:#2d1b0a;color:#fdba74}
+.svc-provisioning{background:#261830;color:#d8b4fe}
+.svc-notification{background:#0a2d2d;color:#5eead4}
+.ev-bdg{padding:1px 7px;border-radius:9px;font-size:.63rem;font-weight:700;text-transform:uppercase;text-align:center}
+.eb-ok{background:#052e16;color:#4ade80}
+.eb-err{background:#3f0000;color:#f87171}
+.eb-warn{background:#2d2000;color:#facc15}
+.eb-info{background:#0c1e3f;color:#60a5fa}
+.ev-msg{color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-msg .err-txt{color:#f87171}
+
+/* ── orders table ── */
+.otbl{width:100%;border-collapse:collapse;font-size:.78rem}
+.otbl th{padding:9px 12px;text-align:left;font-size:.67rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#475569;border-bottom:1px solid #1f2d40;position:sticky;top:0;background:#111827}
+.otbl td{padding:9px 12px;border-bottom:1px solid #1a2535;vertical-align:middle}
+.otbl tr:last-child td{border-bottom:none}
+.otbl tr:hover td{background:#0f1b2d}
+.tok{color:#4ade80;font-weight:600}.terr{color:#f87171;font-weight:600}
+.tid{font-family:Consolas;color:#60a5fa;font-size:.74rem}
+.tdim{color:#475569}
+.stag{display:inline-block;padding:1px 5px;border-radius:3px;font-size:.63rem;font-weight:600;margin:1px}
+
+/* ── feedback ── */
+.stat-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #1a2535}
+.stat-row:last-child{border-bottom:none}
+.stat-name{min-width:155px;font-size:.79rem;font-weight:600}
+.stat-bg{flex:1;height:7px;background:#1f2d40;border-radius:4px;overflow:hidden}
+.stat-fg{height:100%;border-radius:4px;transition:width .6s}
+.stat-num{min-width:110px;font-size:.73rem;color:#64748b;text-align:right}
+
+/* ── empty ── */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px;color:#374151;gap:8px}
+.empty .ei{font-size:2.2rem;opacity:.45}
+.empty p{font-size:.8rem}
+
+/* ── inject log ── */
+.irow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #1a2535;font-size:.77rem}
+.irow:last-child{border-bottom:none}
+/* ── delete btn ── */
+.del-btn{background:none;border:1px solid #374151;border-radius:5px;color:#6b7280;padding:2px 7px;cursor:pointer;font-size:.72rem;transition:all .12s}
+.del-btn:hover{background:#3f0000;border-color:#7f1d1d;color:#f87171}
+</style>
+</head>
+<body>
+
+<!-- topbar -->
+<div id="topbar">
+  <div class="brand">🛡️ OrderFlow <span>Sentinel</span></div>
+  <div style="display:flex;align-items:center;gap:10px">
+    <button onclick="resetAll()" style="padding:5px 14px;background:#3f0000;border:1px solid #7f1d1d;border-radius:8px;color:#f87171;font-size:.76rem;font-weight:600;cursor:pointer" title="Clear all orders, failures and events">🗑️ Clear All Data</button>
+    <div class="pill">
+      <div class="dot" id="dot"></div>
+      <span id="cstatus">Connecting…</span>
+      <span id="uptime"></span>
+    </div>
+  </div>
+</div>
+
+<div id="shell">
+
+  <!-- sidebar -->
+  <nav id="sidebar">
+    <button class="nb on"  onclick="go(this,'place')">   <span class="ni">🛒</span> Place Order</button>
+    <button class="nb"     onclick="go(this,'overview')"> <span class="ni">📊</span> Overview</button>
+    <div class="sidebar-sep"></div>
+    <button class="nb"     onclick="go(this,'live')">     <span class="ni">📡</span> Live Events   <span class="nbadge" id="nb-live"></span></button>
+    <button class="nb"     onclick="go(this,'orders')">   <span class="ni">📦</span> Orders</button>
+    <button class="nb"     onclick="go(this,'failures')"> <span class="ni">🚨</span> Failures       <span class="nbadge" id="nb-fail"></span></button>
+    <button class="nb"     onclick="go(this,'rootcause')"><span class="ni">🔍</span> Root Cause</button>
+    <button class="nb"     onclick="go(this,'resolve')">  <span class="ni">🔧</span> Resolutions</button>
+    <div class="sidebar-sep"></div>
+    <button class="nb"     onclick="go(this,'inject')">   <span class="ni">💉</span> Inject Fault</button>
+    <button class="nb"     onclick="go(this,'feedback')"> <span class="ni">📈</span> Feedback</button>
+    <button class="nb"     onclick="go(this,'policy')">   <span class="ni">🛡️</span> Policies</button>
+    <button class="nb"     onclick="go(this,'market')">   <span class="ni">📊</span> Market Data</button>
+  </nav>
+
+  <main id="main">
+
+    <!-- ═══ PLACE ORDER (default page) ═══════════════════════════════════════ -->
+    <div class="page on" id="page-place">
+
+      <div class="g2" style="align-items:start">
+
+        <!-- Left: order form -->
+        <div class="order-form">
+          <div class="form-title">🛒 Place a New Order</div>
+
+          <!-- Mode toggle -->
+          <div style="display:flex;gap:8px;margin-bottom:18px">
+            <button id="mode-preset" onclick="setMode('preset')"
+              style="flex:1;padding:8px;border-radius:8px;border:2px solid #3b82f6;background:#1a2d44;color:#60a5fa;font-weight:700;font-size:.8rem;cursor:pointer">
+              📋 Use Preset Data
+            </button>
+            <button id="mode-custom" onclick="setMode('custom')"
+              style="flex:1;padding:8px;border-radius:8px;border:2px solid #1f3a52;background:#0f1b2d;color:#64748b;font-weight:600;font-size:.8rem;cursor:pointer">
+              ✏️ Enter Custom Data
+            </button>
+          </div>
+
+          <!-- PRESET MODE -->
+          <div id="form-preset">
+            <div class="form-grid">
+              <div class="field">
+                <label>Customer</label>
+                <select id="f-cust">
+                  <option value="CUST_001">CUST_001 — Alice (₹99,999 credit)</option>
+                  <option value="CUST_002">CUST_002 — Bob   (₹99,999 credit)</option>
+                  <option value="CUST_003">CUST_003 — Carol (₹99,999 credit)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Product</label>
+                <select id="f-prod">
+                  <option value="PROD_001">PROD_001 — Broadband Router  (₹299)</option>
+                  <option value="PROD_002">PROD_002 — SIM Card Pack     (₹149)</option>
+                  <option value="PROD_003">PROD_003 — Enterprise Switch (₹599)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Quantity</label>
+                <select id="f-qty">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Delivery Address</label>
+                <select id="f-addr">
+                  <option value="123 Main St, Mumbai 400001">123 Main St, Mumbai 400001 ✓ Valid</option>
+                  <option value="456 Oak Ave, Delhi 110001">456 Oak Ave, Delhi 110001 ✓ Valid</option>
+                  <option value="789 Pine Rd, Bangalore 560001">789 Pine Rd, Bangalore 560001 ✓ Valid</option>
+                  <option value="321 Elm St, Chennai 600001">321 Elm St, Chennai 600001 ✓ Valid</option>
+                  <option value="12 MG Road, Hyderabad 999999">12 MG Road, Hyderabad 999999 ✗ Wrong pincode (Sentinel auto-fixes)</option>
+                  <option value="45 Park St, Mumbai 123456">45 Park St, Mumbai 123456 ✗ Wrong pincode (Sentinel auto-fixes)</option>
+                  <option value="77 Lake View, Bangalore 000000">77 Lake View, Bangalore 000000 ✗ Wrong pincode (Sentinel auto-fixes)</option>
+                  <option value="bad-address-no-postcode">bad-address-no-postcode ✗ No city — always escalates</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- CUSTOM MODE -->
+          <div id="form-custom" style="display:none">
+            <div class="form-grid">
+              <div class="field">
+                <label>Customer ID</label>
+                <input type="text" id="c-cust" placeholder="e.g. CUST_001 or any name" value="CUST_001"/>
+              </div>
+              <div class="field">
+                <label>Product ID</label>
+                <input type="text" id="c-prod" placeholder="e.g. PROD_001 or any product" value="PROD_001"/>
+              </div>
+              <div class="field">
+                <label>Quantity</label>
+                <input type="number" id="c-qty" placeholder="1" value="1" min="1" max="99"
+                  style="width:100%;padding:10px 14px;background:#0b0f1a;border:1px solid #1f3a52;border-radius:8px;color:#dde3ee;font-size:.85rem;outline:none"/>
+              </div>
+              <div class="field">
+                <label>Delivery Address</label>
+                <input type="text" id="c-addr" placeholder="e.g. 10 Park St, Mumbai 400001" value="123 Main St, Mumbai 400001"/>
+              </div>
+            </div>
+            <div style="font-size:.74rem;color:#475569;margin-top:-8px;margin-bottom:4px;line-height:1.6">
+              💡 Valid format: <code style="color:#60a5fa">Street Number, City Pincode</code> (e.g. <code style="color:#4ade80">12 MG Road, Hyderabad 500001</code>)<br>
+              🔧 Use wrong pincode to trigger auto-fix: <code style="color:#f97316">12 MG Road, Hyderabad 999999</code><br>
+              🚨 Use no city to trigger escalation: <code style="color:#f87171">flat 5 no city here 000000</code>
+            </div>
+          </div>
+
+          <button class="send-btn" id="send-btn" onclick="placeOrder()">
+            🚀 &nbsp; Place Order
+          </button>
+
+          <!-- Result box -->
+          <div class="order-result" id="order-result"></div>
+        </div>
+
+        <!-- Right: how to use -->
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="panel">
+            <div class="ph"><div class="pt">💡 How to run a demo</div></div>
+            <div class="pb" style="font-size:.8rem;line-height:2;color:#94a3b8">
+              <b style="color:#60a5fa">Step 1</b> — Place an order with a valid address → it should succeed ✅<br>
+              <b style="color:#f87171">Step 2</b> — Go to <b>💉 Inject Fault</b> → click <b>Payment Timeout</b><br>
+              <b style="color:#f87171">Step 3</b> — Come back here and place another order<br>
+              <b style="color:#facc15">Step 4</b> — Watch Sentinel detect the failure and auto-retry 🔄<br>
+              <b style="color:#4ade80">Step 5</b> — Check <b>🔍 Root Cause</b> to see the AI explanation<br>
+              <b style="color:#4ade80">Step 6</b> — Check <b>🔧 Resolutions</b> to see what Sentinel did<br>
+              <b style="color:#c084fc">Step 7</b> — Go back to <b>💉 Inject Fault</b> → <b>Restore Normal</b><br>
+              <b style="color:#60a5fa">Step 8</b> — Try <b>Address Validation Fail</b> and use the bad address above
+            </div>
+          </div>
+
+          <!-- Mini pipeline on this page too -->
+          <div class="panel">
+            <div class="ph"><div class="pt">🔗 Pipeline Status</div></div>
+            <div class="pipeline" id="mini-pip"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Last 5 orders placed from form -->
+      <div class="panel">
+        <div class="ph"><div class="pt">📋 Orders Placed This Session</div></div>
+        <div class="pb nop" style="max-height:260px;overflow-y:auto;padding:0">
+          <table class="otbl">
+            <thead>
+              <tr>
+                <th>Order ID</th><th>Customer</th><th>Product</th><th>Qty</th><th>Address</th><th>Time</th><th>Result</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="placed-tbl"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ OVERVIEW ═══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-overview">
+      <div class="kpis">
+        <div class="kpi bl"><div class="ki">📦</div><div class="kv" id="k-ord">0</div><div class="kl">Total Orders</div></div>
+        <div class="kpi re"><div class="ki">🚨</div><div class="kv" id="k-fail">0</div><div class="kl">Failures Detected</div></div>
+        <div class="kpi gr"><div class="ki">✅</div><div class="kv" id="k-res">0</div><div class="kl">Auto Resolved</div></div>
+        <div class="kpi ye"><div class="ki">⚠️</div><div class="kv" id="k-esc">0</div><div class="kl">Escalated</div></div>
+        <div class="kpi pu"><div class="ki">⚡</div><div class="kv" id="k-rate">0%</div><div class="kl">Auto-Resolve Rate</div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><div class="pt">🔗 Order Journey — Live Pipeline</div><span style="font-size:.72rem;color:#475569">Nodes turn red when a fault is active on that service</span></div>
+        <div class="pipeline" id="ov-pip"></div>
+      </div>
+      <div class="g2">
+        <div class="panel">
+          <div class="ph"><div class="pt">🚨 Latest Failures</div></div>
+          <div class="pb scroll" id="ov-fails"></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><div class="pt">🔧 Latest Resolutions</div></div>
+          <div class="pb scroll" id="ov-res"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ LIVE EVENTS ════════════════════════════════════════════════════ -->
+    <div class="page" id="page-live">
+      <div class="panel" style="flex:1">
+        <div class="ph">
+          <div class="pt">📡 Real-Time Event Stream</div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.77rem;color:#64748b;cursor:pointer">
+            <input type="checkbox" id="err-only" onchange="renderLive()"> Errors only
+          </label>
+        </div>
+        <div class="pb" style="max-height:calc(100vh - 180px);overflow-y:auto" id="ev-feed"></div>
+      </div>
+    </div>
+
+    <!-- ═══ ORDERS ════════════════════════════════════════════════════════ -->
+    <div class="page" id="page-orders">
+      <div class="panel" style="flex:1">
+        <div class="ph"><div class="pt">📦 Active Orders</div><span id="ord-count" style="font-size:.77rem;color:#64748b"></span></div>
+        <div class="pb nop" style="max-height:calc(100vh - 170px);overflow-y:auto;padding:0">
+          <table class="otbl"><thead><tr><th>Order ID</th><th>Customer</th><th>Product</th><th>Services</th><th>Events</th><th>Last Seen</th><th>Status</th><th></th></tr></thead>
+          <tbody id="ord-body"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ FAILURES ══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-failures">
+      <div class="kpis" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kpi re"><div class="ki">💥</div><div class="kv" id="fk-api">0</div><div class="kl">API Errors</div></div>
+        <div class="kpi ye"><div class="ki">⏱️</div><div class="kv" id="fk-dly">0</div><div class="kl">SLA Delays</div></div>
+        <div class="kpi pu"><div class="ki">🚫</div><div class="kv" id="fk-rej">0</div><div class="kl">Rejections</div></div>
+        <div class="kpi gr"><div class="ki">🔓</div><div class="kv" id="fk-fix">0</div><div class="kl">Auto-Fixable</div></div>
+      </div>
+      <div class="panel" style="flex:1">
+        <div class="ph"><div class="pt">🚨 All Detected Failures</div></div>
+        <div class="pb" style="max-height:calc(100vh - 290px);overflow-y:auto" id="fail-list"></div>
+      </div>
+    </div>
+
+    <!-- ═══ ROOT CAUSE ════════════════════════════════════════════════════ -->
+    <div class="page" id="page-rootcause">
+      <div class="panel" style="flex:1">
+        <div class="ph"><div class="pt">🔍 Root Cause Analysis</div><span style="font-size:.72rem;color:#475569">AI-generated explanation for every failure</span></div>
+        <div class="pb" style="max-height:calc(100vh - 180px);overflow-y:auto" id="rc-list"></div>
+      </div>
+    </div>
+
+    <!-- ═══ RESOLUTIONS ═══════════════════════════════════════════════════ -->
+    <div class="page" id="page-resolve">
+      <div class="g2">
+        <div class="panel">
+          <div class="ph"><div class="pt">✅ Auto-Resolved by Sentinel</div></div>
+          <div class="pb" style="max-height:calc(100vh - 200px);overflow-y:auto" id="res-auto"></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><div class="pt">🔴 Escalated — Needs Human</div></div>
+          <div class="pb" style="max-height:calc(100vh - 200px);overflow-y:auto" id="res-esc"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ INJECT FAULT ══════════════════════════════════════════════════ -->
+    <div class="page" id="page-inject">
+      <div class="fault-intro">
+        <strong>💡 How to use:</strong> Click a fault card to break that service.
+        Then go to <strong>🛒 Place Order</strong> and place an order — watch Sentinel detect and handle it.
+        Click <strong>Restore Normal</strong> when done.
+      </div>
+      <div class="fgrid" id="fgrid"></div>
+      <button class="clear-btn" onclick="clearFaults()">✅ &nbsp; Restore Normal Operation — Clear All Faults</button>
+      <div class="panel">
+        <div class="ph"><div class="pt">📋 Injection Log</div></div>
+        <div class="pb scroll" id="inj-log"><div class="empty"><div class="ei">💉</div><p>No faults injected yet</p></div></div>
+      </div>
+    </div>
+
+    <!-- ═══ FEEDBACK ══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-feedback">
+      <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
+        <div class="kpi gr"><div class="ki">✅</div><div class="kv" id="fb-res">0</div><div class="kl">Total Auto-Resolved</div></div>
+        <div class="kpi re"><div class="ki">📩</div><div class="kv" id="fb-esc">0</div><div class="kl">Total Escalated</div></div>
+      </div>
+      <div class="g2">
+        <div class="panel">
+          <div class="ph"><div class="pt">📈 Action Success Rates</div></div>
+          <div class="pb" id="fb-stats"></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><div class="pt">🕐 Recent Records</div></div>
+          <div class="pb scroll" id="fb-recent"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ POLICY ══════════════════════════════════════════════════════════ -->
+    <div class="page" id="page-policy">
+      <div class="panel">
+        <div class="ph">
+          <div class="pt">🛡️ Policy-Controlled Recovery</div>
+          <span style="font-size:.73rem;color:#475569">Every action Sentinel takes is governed by an explicit policy. Auto-actions are only allowed for reversible, low-risk operations.</span>
+        </div>
+        <div class="pb" style="font-size:.8rem;color:#94a3b8;line-height:1.6;margin-bottom:12px">
+          <b style="color:#60a5fa">USP 02 from your PPT:</b> "Policy-Controlled Recovery — Flexible consent framework and secure data recovery options. Ensures data privacy and compliance."
+        </div>
+        <div class="pb nop" style="max-height:calc(100vh - 220px);overflow-y:auto;padding:0">
+          <table class="otbl" id="policy-table">
+            <thead>
+              <tr>
+                <th>#</th><th>Failure Type</th><th>Service</th><th>Action</th><th>Auto Allowed</th><th>Max Retries</th><th>Compliance Reason</th>
+              </tr>
+            </thead>
+            <tbody id="policy-body">
+              <tr><td colspan="7"><div class="empty"><div class="ei">🛡️</div><p>Loading policies…</p></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ MARKET DATA ═══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-market">
+      <div class="panel">
+        <div class="ph">
+          <div class="pt">📊 Market Context — Global Order Management Market</div>
+        </div>
+        <div class="pb">
+          <!-- Market insight -->
+          <div style="background:#0f1b2d;border:1px solid #1f3a52;border-radius:10px;padding:16px 20px;margin-bottom:18px">
+            <div style="font-size:.75rem;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">Market Insight</div>
+            <div id="market-insight" style="font-size:.88rem;color:#e2e8f0;line-height:1.7"></div>
+          </div>
+          <!-- KPI row -->
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px">
+            <div class="kpi pu"><div class="ki">💰</div><div class="kv" id="mkt-proj">$199.1B</div><div class="kl">Market Size by 2030</div></div>
+            <div class="kpi gr"><div class="ki">📈</div><div class="kv" id="mkt-cagr">16.6%</div><div class="kl">CAGR 2024–2030</div></div>
+            <div class="kpi bl"><div class="ki">🌍</div><div class="kv">2030</div><div class="kl">Projection Year</div></div>
+          </div>
+          <!-- Bar chart -->
+          <div style="font-size:.75rem;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-bottom:12px">Year-by-Year Growth ($B)</div>
+          <div id="market-chart" style="display:flex;align-items:flex-end;gap:12px;height:160px;padding:0 8px"></div>
+          <div style="display:flex;gap:12px;margin-top:6px;padding:0 8px" id="market-labels"></div>
+          <div style="margin-top:16px;font-size:.73rem;color:#475569">Source: Jatayu Season 6 Use Case Document</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+const SENTINEL = 'http://localhost:9000';
+const INJECTOR = 'http://localhost:8010';
+
+let S = { events:[], failures:[], rcs:[], resolutions:[], orders:[], metrics:{}, feedback:{} };
+let placedOrders = [];  // orders placed from the form
+
+// ── tab nav ────────────────────────────────────────────────────────────────
+function go(btn, tab) {
+  document.querySelectorAll('.nb').forEach(b=>b.classList.remove('on'));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById('page-'+tab).classList.add('on');
+  // lazy-load heavy tabs on first visit
+  if (tab === 'policy') loadPolicy();
+  if (tab === 'market') loadMarket();
+}
+
+// ── utils ──────────────────────────────────────────────────────────────────
+const $  = id => document.getElementById(id);
+const esc= s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const ft = ts => new Date(ts*1000).toLocaleTimeString();
+const fa = ts => { const s=Math.floor(Date.now()/1000-ts); return s<5?'just now':s<60?`${s}s ago`:`${Math.floor(s/60)}m ago`; };
+
+async function api(path){ try{ return await (await fetch(SENTINEL+path)).json(); }catch{ return null; } }
+async function post(url,body={}){ try{ return await (await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json(); }catch{ return null; } }
+
+// ── form mode toggle ───────────────────────────────────────────────────────
+function setMode(mode) {
+  const isCustom = mode === 'custom';
+  $('form-preset').style.display = isCustom ? 'none'  : 'block';
+  $('form-custom').style.display = isCustom ? 'block' : 'none';
+  $('mode-preset').style.borderColor = isCustom ? '#1f3a52' : '#3b82f6';
+  $('mode-preset').style.background  = isCustom ? '#0f1b2d' : '#1a2d44';
+  $('mode-preset').style.color       = isCustom ? '#64748b' : '#60a5fa';
+  $('mode-custom').style.borderColor = isCustom ? '#3b82f6' : '#1f3a52';
+  $('mode-custom').style.background  = isCustom ? '#1a2d44' : '#0f1b2d';
+  $('mode-custom').style.color       = isCustom ? '#60a5fa' : '#64748b';
+}
+
+function getFormValues() {
+  const isCustom = $('form-custom').style.display !== 'none';
+  if (isCustom) {
+    return {
+      customer_id: ($('c-cust').value || '').trim() || 'CUST_001',
+      product_id:  ($('c-prod').value || '').trim() || 'PROD_001',
+      quantity:    parseInt($('c-qty').value)  || 1,
+      address:     ($('c-addr').value || '').trim() || '123 Main St, Mumbai 400001',
+    };
+  }
+  return {
+    customer_id: $('f-cust').value,
+    product_id:  $('f-prod').value,
+    quantity:    parseInt($('f-qty').value),
+    address:     $('f-addr').value,
+  };
+}
+
+// ── PLACE ORDER ────────────────────────────────────────────────────────────
+async function placeOrder() {
+  const btn   = $('send-btn');
+  const box   = $('order-result');
+
+  // Read from whichever mode is active
+  const { customer_id: cust, product_id: prod, quantity: qty, address: addr } = getFormValues();
+
+  btn.disabled = true;
+  btn.innerHTML = '⏳ &nbsp; Placing order…';
+  box.className = 'order-result';
+  box.style.display = 'none';
+
+  const payload = { customer_id:cust, product_id:prod, quantity:qty, address:addr };
+  const t0 = Date.now();
+
+  // Always call through Sentinel proxy — single port, no CORS issues
+  let result = null;
+  try {
+    const resp = await fetch(`${SENTINEL}/proxy/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    result = await resp.json();
+  } catch(e) {
+    result = { error: 'Could not reach Sentinel (port 9000). Are services running?' };
+  }
+
+  const elapsed = ((Date.now()-t0)/1000).toFixed(2);
+  const oid = result?.order_id || '—';
+
+  // ── Poll Sentinel for the actual outcome (up to 8s) ───────────────────
+  // The gateway always returns "ok" (it accepted the order).
+  // The REAL outcome comes from Sentinel after it processes all telemetry.
+  let finalStatus = 'processing';
+  let sentinelResolution = null;
+  let sentinelFailure    = null;
+
+  if (oid !== '—') {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const [fData, rData, oData] = await Promise.all([
+        api(`/dashboard/failures?limit=50`),
+        api(`/dashboard/resolutions?limit=50`),
+        api(`/dashboard/orders`),
+      ]);
+
+      // Check if this order completed the pipeline
+      const orderSummary = (oData?.orders || []).find(o => o.order_id === oid);
+      const myFailures   = (fData?.failures  || []).filter(f => f.order_id === oid);
+      const myResolutions= (rData?.resolutions|| []).filter(r => r.order_id === oid);
+
+      if (myFailures.length > 0 || (orderSummary && orderSummary.event_count >= 4)) {
+        sentinelFailure    = myFailures[0]    || null;
+        sentinelResolution = myResolutions[0] || null;
+
+        if (!sentinelFailure) {
+          finalStatus = 'completed';   // no failures = success
+        } else if (sentinelResolution) {
+          const r = sentinelResolution;
+          // `success` is set by Sentinel only when the order was actually recovered
+          finalStatus = r.success ? 'auto_fixed' : 'escalated';
+        } else {
+          finalStatus = 'failed';
+        }
+        break;
+      }
+    }
+  }
+
+  // ── Build result display ───────────────────────────────────────────────
+  const statusMap = {
+    completed:  { cls:'success',  icon:'✅', label:'Completed successfully',      msg:'Order completed the full pipeline. All services responded OK.' },
+    auto_fixed: { cls:'success',  icon:'🔧', label:'Auto-fixed by Sentinel',       msg:'A failure was detected and automatically resolved by Sentinel. Check Resolutions tab.' },
+    escalated:  { cls:'failure',  icon:'🚨', label:'Escalated — needs human review', msg:'Sentinel detected a failure it could not auto-fix. Check Resolutions tab for the diagnosis.' },
+    failed:     { cls:'failure',  icon:'❌', label:'Failed',                        msg:'Order failed. Check Failures and Root Cause tabs.' },
+    processing: { cls:'warn',     icon:'⏳', label:'Processing / timeout',          msg:'Order is still processing or timed out. Check Live Events tab.' },
+  };
+  const display = statusMap[finalStatus] || statusMap.processing;
+
+  box.className = `order-result show ${display.cls}`;
+  box.style.display = 'block';
+  box.innerHTML = `
+    <div class="res-line"><span class="res-key">Order ID</span><strong>${esc(oid)}</strong></div>
+    <div class="res-line"><span class="res-key">Customer</span>${esc(cust)}</div>
+    <div class="res-line"><span class="res-key">Product</span>${esc(prod)} × ${qty}</div>
+    <div class="res-line"><span class="res-key">Address</span>${esc(addr)}</div>
+    <div class="res-line"><span class="res-key">Time taken</span>${elapsed}s</div>
+    <div class="res-line"><span class="res-key">Result</span><strong>${display.icon} ${display.label}</strong></div>
+    ${sentinelFailure ? `<div class="res-line"><span class="res-key">Failure</span>${esc(sentinelFailure.failure_type)} @ ${esc(sentinelFailure.service)}</div>` : ''}
+    ${sentinelResolution ? `<div class="res-line"><span class="res-key">Sentinel action</span>${esc(sentinelResolution.action)}</div>` : ''}
+    <div style="margin-top:8px;font-size:.78rem;opacity:.8">${display.msg}</div>
+  `;
+
+  // track placed orders
+  placedOrders.unshift({ oid, cust, prod, qty, addr, time: Date.now()/1000, status: finalStatus });
+  renderPlacedTable();
+
+  btn.disabled = false;
+  btn.innerHTML = '🚀 &nbsp; Place Order';
+}
+
+function renderPlacedTable() {
+  const tb = $('placed-tbl');
+  if(!placedOrders.length) {
+    tb.innerHTML = '<tr><td colspan="8"><div class="empty"><div class="ei">📋</div><p>No orders placed yet — use the form above</p></div></td></tr>';
+    return;
+  }
+  tb.innerHTML = placedOrders.map((o,i) => {
+    const statusStyles = {
+      completed:  { cls:'tok',  ico:'✅' },
+      auto_fixed: { cls:'tok',  ico:'🔧' },
+      escalated:  { cls:'terr', ico:'🚨' },
+      failed:     { cls:'terr', ico:'❌' },
+      processing: { cls:'tdim', ico:'⏳' },
+    };
+    const s = statusStyles[o.status] || { cls:'tdim', ico:'?' };
+    return `<tr>
+      <td class="tid">${esc(o.oid)}</td>
+      <td class="tdim">${esc(o.cust)}</td>
+      <td class="tdim">${esc(o.prod)}</td>
+      <td class="tdim">${o.qty}</td>
+      <td class="tdim" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(o.addr)}">${esc(o.addr)}</td>
+      <td class="tdim">${ft(o.time)}</td>
+      <td class="${s.cls}">${s.ico} ${esc(o.status)}</td>
+      <td><button class="del-btn" onclick="deleteOrder(${i})">🗑️</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function deleteOrder(index) {
+  placedOrders.splice(index, 1);
+  renderPlacedTable();
+}
+
+// ── pipeline render ────────────────────────────────────────────────────────
+const PIPE_NODES = [
+  {key:'api_gateway', name:'API Gateway', icon:'🌐'},
+  {key:'oms',         name:'OMS',         icon:'📋'},
+  {key:'inventory',   name:'Inventory',   icon:'📦'},
+  {key:'payment',     name:'Payment',     icon:'💳'},
+  {key:'provisioning',name:'Provisioning',icon:'⚙️'},
+  {key:'notification',name:'Notification',icon:'🔔'},
+];
+
+function buildPipeline(containerId) {
+  const el = $(containerId);
+  if(!el) return;
+  el.innerHTML = PIPE_NODES.map((n,i)=>`
+    ${i?'<div class="pip-arr">→</div>':''}
+    <div class="pip idle" id="${containerId}-${n.key}">
+      <div class="pip-icon">${n.icon}</div>
+      <div class="pip-name">${n.name}</div>
+      <div class="pip-st" id="${containerId}-st-${n.key}">○ Idle</div>
+    </div>`).join('');
+}
+
+// ── pipeline state ─────────────────────────────────────────────────────────
+const pipeState = {
+  api_gateway:'idle', oms:'idle', inventory:'idle',
+  payment:'idle', provisioning:'idle', notification:'idle',
+};
+let lastRenderedOrder = null;
+
+function updatePipeline(containerId) {
+  // 1 — get latest order
+  const sorted = [...(S.orders || [])].sort((a, b) => b.last_seen - a.last_seen);
+  const latest = sorted[0] || null;
+
+  // 2 — new order arrived → reset all nodes to idle first
+  if (latest && latest.order_id !== lastRenderedOrder) {
+    lastRenderedOrder = latest.order_id;
+    Object.keys(pipeState).forEach(k => pipeState[k] = 'idle');
+  }
+
+  if (latest) {
+    // Services in pipeline order — we use this to know what came before/after the fault
+    const pipeOrder = ['api_gateway','oms','inventory','payment','provisioning','notification'];
+
+    // Build set of services that had a failure on this specific order
+    const failedServices = new Set(
+      S.failures
+        .filter(f => f.order_id === latest.order_id)
+        .map(f => f.service)
+    );
+
+    if (failedServices.size === 0) {
+      // ✅ No failures at all — every service touched is green
+      (latest.services_touched || []).forEach(svc => { pipeState[svc] = 'ok'; });
+    } else {
+      // ❌ There is at least one failure
+      // Find the index of the first failing service in pipeline order
+      const firstFaultIdx = pipeOrder.findIndex(svc => failedServices.has(svc));
+
+      pipeOrder.forEach((svc, idx) => {
+        if (!latest.services_touched || !latest.services_touched.includes(svc)) {
+          // Service not touched at all — stays idle
+          pipeState[svc] = 'idle';
+        } else if (failedServices.has(svc)) {
+          // This service failed — red
+          pipeState[svc] = 'fault';
+        } else if (idx < firstFaultIdx) {
+          // Came before the fault — completed successfully — green
+          pipeState[svc] = 'ok';
+        } else {
+          // Came after the fault — never reached — idle
+          pipeState[svc] = 'idle';
+        }
+      });
+    }
+  }
+
+  // 3 — overlay any fault active in last 20s
+  S.failures.forEach(f => {
+    if (Date.now()/1000 - f.timestamp < 20) pipeState[f.service] = 'fault';
+  });
+
+  // 4 — paint the DOM
+  PIPE_NODES.forEach(n => {
+    const node = $(`${containerId}-${n.key}`);
+    const st   = $(`${containerId}-st-${n.key}`);
+    if (!node) return;
+    const s = pipeState[n.key];
+    node.className = s === 'fault' ? 'pip bad' : s === 'ok' ? 'pip ok' : 'pip idle';
+    st.textContent  = s === 'fault' ? '⚠ Fault' : s === 'ok' ? '✓ OK' : '○ Idle';
+    st.style.color  = s === 'fault' ? '#f87171' : s === 'ok' ? '#4ade80' : '#374151';
+  });
+}
+
+// ── fault cards ────────────────────────────────────────────────────────────
+const FAULTS = [
+  {id:'payment_504',          icon:'⏱️', title:'Payment Gateway Timeout',    desc:'Payment service returns HTTP 504 — gateway unreachable. Sentinel will retry with back-off.',       svc:'payment'},
+  {id:'payment_500',          icon:'💥', title:'Payment Server Crash',        desc:'Payment service throws HTTP 500 internal error. Sentinel detects and retries.',                     svc:'payment'},
+  {id:'inventory_503',        icon:'📦', title:'Inventory Unavailable',       desc:'Inventory DB overloaded — HTTP 503. Sentinel detects the service is down.',                         svc:'inventory'},
+  {id:'inventory_429',        icon:'🚦', title:'Inventory Rate Limit',        desc:'Too many requests to inventory — HTTP 429. Sentinel throttles and re-routes to the fallback instance.',                                     svc:'inventory'},
+  {id:'provisioning_address', icon:'📍', title:'Address Validation Failure',  desc:'Provisioning rejects the order — address invalid. Sentinel normalises and resubmits automatically.',svc:'provisioning'},
+  {id:'oms_delay',            icon:'🐌', title:'OMS Processing Delay',        desc:'OMS takes longer than its 5s SLA. Sentinel raises an alert.',                                           svc:'oms'},
+  {id:'payment_delay',        icon:'⏳', title:'Payment Processing Delay',    desc:'Payment takes longer than its 8s SLA. Sentinel alerts the operator.',                                   svc:'payment'},
+  {id:'oms_500',              icon:'🔥', title:'OMS Internal Error',          desc:'Order Management System crashes. Sentinel detects and retries.',                                    svc:'oms'},
+  {id:'provisioning_504',     icon:'📡', title:'Activation Gateway Timeout',  desc:'Provisioning gateway returns HTTP 504. Sentinel retries with back-off and idempotency keys.', svc:'provisioning'},
+  {id:'payment_credit',       icon:'💳', title:'Credit Limit Exceeded',       desc:'Payment rejects the order — a financial decision. Policy forbids auto-action, so Sentinel escalates.', svc:'payment'},
+];
+
+function buildFaultGrid() {
+  $('fgrid').innerHTML = FAULTS.map(f=>`
+    <button class="fcard" id="fcard-${f.id}" onclick="injectFault('${f.id}','${esc(f.title)}')">
+      <div class="fcard-icon">${f.icon}</div>
+      <div class="fcard-title">${esc(f.title)}</div>
+      <div class="fcard-desc">${esc(f.desc)}</div>
+      <span class="fcard-svc fs-${f.svc}">📌 ${f.svc}</span>
+    </button>`).join('');
+}
+
+async function injectFault(id, title) {
+  // Route through Sentinel proxy to avoid CORS issues with port 8010
+  const r = await post(`${SENTINEL}/proxy/inject/${id}`);
+  if(!r || r.error) { alert('Fault Injector not reachable. Make sure port 8010 is running.'); return; }
+  document.querySelectorAll('.fcard').forEach(c=>c.classList.remove('active'));
+  $('fcard-'+id)?.classList.add('active');
+  const log = $('inj-log');
+  if(log.querySelector('.empty')) log.innerHTML = '';
+  const row = document.createElement('div');
+  row.className = 'irow';
+  row.innerHTML = `
+    <span style="color:#475569;font-family:Consolas;font-size:.72rem">${new Date().toLocaleTimeString()}</span>
+    <span class="ev-bdg eb-err">INJECTED</span>
+    <span style="color:#fca5a5;font-weight:600;font-size:.78rem">${esc(title)}</span>
+    <span style="color:#475569;font-size:.72rem;margin-left:auto">→ now place an order</span>`;
+  log.prepend(row);
+}
+
+async function clearFaults() {
+  const r = await post(`${SENTINEL}/proxy/clear_all`);
+  if(!r) { alert('Fault Injector not reachable. Make sure port 8010 is running.'); return; }
+  document.querySelectorAll('.fcard').forEach(c=>c.classList.remove('active'));
+  const log = $('inj-log');
+  if(log.querySelector('.empty')) log.innerHTML = '';
+  const row = document.createElement('div');
+  row.className = 'irow';
+  row.innerHTML = `
+    <span style="color:#475569;font-family:Consolas;font-size:.72rem">${new Date().toLocaleTimeString()}</span>
+    <span class="ev-bdg eb-ok">CLEARED</span>
+    <span style="color:#4ade80;font-weight:600;font-size:.78rem">All faults cleared — normal operation restored</span>`;
+  log.prepend(row);
+}
+
+async function deleteFromSentinel(orderId) {
+  await post(`${SENTINEL}/delete-order`, { order_id: orderId });
+  // also remove from placed list
+  placedOrders = placedOrders.filter(o => o.oid !== orderId);
+  renderPlacedTable();
+}
+
+// ── render helpers ─────────────────────────────────────────────────────────
+const ACTION_ICONS = {retry:'🔄 Retry',enrich_resubmit:'✏️ Fix & Resubmit',reroute:'↪️ Reroute',escalate:'🚨 Escalate',token_refresh:'🔑 Token Refresh'};
+
+function failCard(f) {
+  const t = f.failure_type;
+  const cls = t==='api_error'?'api':t==='delay'?'delay':'rej';
+  const lbl = t==='api_error'?`API ERROR${f.error_code?' (HTTP '+f.error_code+')':''}`:t==='delay'?'SLA DELAY':'ORDER REJECTED';
+  return `<div class="fc ${cls}">
+    <div class="fc-top"><span class="fc-type">${lbl}</span><span class="fc-time">${ft(f.timestamp)}</span></div>
+    <div class="fc-order">📦 ${esc(f.order_id)}</div>
+    <span class="fc-svc-tag">🔌 ${esc(f.service)}</span>
+    <div class="fc-err">${esc(f.error_msg||'')}</div>
+    ${f.fixable?'<span class="fixable-pill">✓ Auto-fixable</span>':''}
+  </div>`;
+}
+
+function rcCard(rc) {
+  const pct = Math.round((rc.confidence||0)*100);
+  const col = pct>=85?'#22c55e':pct>=65?'#eab308':'#ef4444';
+  const act = ACTION_ICONS[rc.suggested_action] || rc.suggested_action;
+  return `<div class="rc">
+    <div class="rc-top">
+      <span class="rc-hop">🔌 ${esc(rc.failing_hop)}</span>
+      <code class="rc-oid">${esc(rc.order_id)}</code>
+      <span class="rc-conf" style="color:${col}">${pct}% confident</span>
+    </div>
+    <div class="rc-barw"><div class="rc-bar" style="width:${pct}%;background:${col}"></div></div>
+    <div class="rc-lbl">What went wrong</div>
+    <div class="rc-cause">💡 ${esc(rc.cause)}</div>
+    <div class="rc-lbl">Evidence</div>
+    <div class="rc-evidence">🔎 ${esc(rc.evidence)}</div>
+    <div class="rc-act">${act}</div>
+  </div>`;
+}
+
+function resCard(r) {
+  const isEsc = r.action==='escalate'||!r.auto_applied;
+  const cls   = isEsc?'esc':'auto';
+  const pill  = isEsc?'<span class="res-pill-esc">NEEDS HUMAN</span>':'<span class="res-pill-auto">AUTO FIXED ✓</span>';
+  return `<div class="res ${cls}">
+    <div class="res-top"><div class="res-title">${ACTION_ICONS[r.action]||r.action}</div>${pill}</div>
+    <div class="res-oid">📦 ${esc(r.order_id)}</div>
+    <div class="res-desc">${esc(r.description)}</div>
+  </div>`;
+}
+
+function emptyState(icon,msg){ return `<div class="empty"><div class="ei">${icon}</div><p>${msg}</p></div>`; }
+
+// ── RESET ALL DATA ─────────────────────────────────────────────────────────
+async function resetAll() {
+  if(!confirm('Clear ALL orders, failures, events and reset metrics to zero?')) return;
+  const r = await post(`${SENTINEL}/reset`);
+  if(!r) { alert('Could not reach Sentinel on port 9000'); return; }
+  placedOrders = [];
+  lastRenderedOrder = null;
+  Object.keys(pipeState).forEach(k => pipeState[k] = 'idle');
+  renderPlacedTable();
+  await tick();
+  alert('✅ All data cleared. Fresh start!');
+}
+// ── change detection — only re-render sections when data actually changed ──
+const _lastHash = {};
+function changed(key, val) {
+  const h = JSON.stringify(val);
+  if (_lastHash[key] === h) return false;
+  _lastHash[key] = h;
+  return true;
+}
+
+async function tick() {
+  const [metrics, events, failures, rcs, resolutions, orders, feedback] = await Promise.all([
+    api('/dashboard/metrics'),
+    api('/dashboard/events?limit=80'),
+    api('/dashboard/failures?limit=50'),
+    api('/dashboard/root_causes?limit=30'),
+    api('/dashboard/resolutions?limit=50'),
+    api('/dashboard/orders'),
+    api('/dashboard/feedback'),
+  ]);
+
+  const cs = $('cstatus');
+  if(!metrics){ cs.textContent='Offline'; cs.className='dead'; $('dot').className='dot red'; return; }
+  cs.textContent='Live'; cs.className=''; $('dot').className='dot';
+  $('uptime').textContent=`↑ ${metrics.uptime_seconds}s`;
+
+  S.metrics     = metrics;
+  S.events      = events?.events      || [];
+  S.failures    = failures?.failures  || [];
+  S.rcs         = rcs?.root_causes    || [];
+  S.resolutions = resolutions?.resolutions || [];
+  S.orders      = orders?.orders      || [];
+  S.feedback    = feedback            || {};
+
+  // sidebar badges
+  const fBadge = $('nb-fail');
+  fBadge.textContent = S.failures.length;
+  fBadge.className = 'nbadge'+(S.failures.length?' show':'');
+  const eBadge = $('nb-live');
+  const errEvts = S.events.filter(e=>e.event==='api_error'||e.event==='order_rejected').length;
+  eBadge.textContent = errEvts;
+  eBadge.className = 'nbadge'+(errEvts?' show':'');
+
+  // overview KPIs — always update (fast, no DOM thrash)
+  $('k-ord').textContent  = metrics.total_orders;
+  $('k-fail').textContent = metrics.total_failures;
+  $('k-res').textContent  = metrics.auto_resolved;
+  $('k-esc').textContent  = metrics.escalated;
+  $('k-rate').textContent = metrics.auto_resolve_rate+'%';
+
+  // pipeline — always update (just class changes, no innerHTML)
+  updatePipeline('ov-pip');
+  updatePipeline('mini-pip');
+
+  // overview cards — only re-render if failures/resolutions changed
+  if (changed('ov-fails', S.failures.slice(0,5)))
+    $('ov-fails').innerHTML = S.failures.slice(0,5).map(failCard).join('') || emptyState('✅','No failures — system healthy');
+  if (changed('ov-res', S.resolutions.slice(0,5)))
+    $('ov-res').innerHTML = S.resolutions.slice(0,5).map(resCard).join('') || emptyState('⏳','No resolutions yet');
+
+  // live events — only re-render if events changed
+  if (changed('events', S.events.slice(0,80))) renderLive();
+
+  // orders — only re-render if orders changed
+  if (changed('orders', S.orders)) {
+    const ordData = [...S.orders].sort((a,b)=>b.last_seen-a.last_seen);
+    $('ord-count').textContent = ordData.length+' orders';
+    $('ord-body').innerHTML = ordData.length ? ordData.map((o,i)=>{
+      const ev = S.events.find(e=>e.order_id===o.order_id&&e.event==='order_initiated');
+      const svcs = (o.services_touched||[]).map(s=>`<span class="stag svc-${s}">${s}</span>`).join('');
+      return `<tr>
+        <td class="tid">${esc(o.order_id)}</td>
+        <td class="tdim">${esc(ev?.customer_id||'—')}</td>
+        <td class="tdim">${esc(ev?.product_id||'—')}</td>
+        <td>${svcs}</td>
+        <td class="tdim">${o.event_count}</td>
+        <td class="tdim">${fa(o.last_seen)}</td>
+        <td class="${o.has_error?'terr':'tok'}">${o.has_error?'✗ Error':'✓ OK'}</td>
+        <td><button class="del-btn" onclick="deleteFromSentinel('${esc(o.order_id)}')" title="Remove">🗑️</button></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="8">${emptyState('📦','No orders yet — place one from the Place Order tab')}</td></tr>`;
+  }
+
+  // failures — only re-render if changed
+  if (changed('failures', S.failures)) {
+    $('fk-api').textContent = S.failures.filter(f=>f.failure_type==='api_error').length;
+    $('fk-dly').textContent = S.failures.filter(f=>f.failure_type==='delay').length;
+    $('fk-rej').textContent = S.failures.filter(f=>f.failure_type==='rejection').length;
+    $('fk-fix').textContent = S.failures.filter(f=>f.fixable).length;
+    $('fail-list').innerHTML = S.failures.length ? S.failures.map(failCard).join('') : emptyState('✅','No failures yet');
+  }
+
+  // root cause — only re-render if changed
+  if (changed('rcs', S.rcs))
+    $('rc-list').innerHTML = S.rcs.length ? S.rcs.map(rcCard).join('') : emptyState('🔍','No root causes yet');
+
+  // resolutions — only re-render if changed
+  if (changed('resolutions', S.resolutions)) {
+    const rauto = S.resolutions.filter(r=>r.auto_applied&&r.action!=='escalate');
+    const resc  = S.resolutions.filter(r=>!r.auto_applied||r.action==='escalate');
+    $('res-auto').innerHTML = rauto.length ? rauto.map(resCard).join('') : emptyState('🟢','Nothing auto-resolved yet');
+    $('res-esc').innerHTML  = resc.length  ? resc.map(resCard).join('')  : emptyState('🔴','No escalations yet');
+  }
+
+  // feedback
+  $('fb-res').textContent = feedback?.total_resolved  || 0;
+  $('fb-esc').textContent = feedback?.total_escalated || 0;
+  const stats = Object.entries(feedback?.stats||{});
+  $('fb-stats').innerHTML = stats.length ? stats.map(([a,s])=>{
+    const pct = Math.round(s.success_rate*100);
+    const col = pct>70?'#22c55e':pct>40?'#eab308':'#ef4444';
+    return `<div class="stat-row">
+      <div class="stat-name">${ACTION_ICONS[a]||a}</div>
+      <div class="stat-bg"><div class="stat-fg" style="width:${pct}%;background:${col}"></div></div>
+      <div class="stat-num">${s.success}✓ / ${s.total} (${pct}%)</div>
+    </div>`;
+  }).join('') : emptyState('📈','No data yet');
+  const rec = feedback?.recent||[];
+  $('fb-recent').innerHTML = rec.length ? rec.map(r=>`
+    <div class="irow">
+      <span style="color:#475569;font-family:Consolas;font-size:.72rem">${ft(r.timestamp)}</span>
+      <span class="ev-bdg ${r.success?'eb-ok':'eb-err'}">${r.success?'OK':'FAIL'}</span>
+      <span style="font-size:.77rem;color:#94a3b8">${esc(r.action)} — <code>${esc(r.order_id)}</code> → ${esc(r.result)}</span>
+    </div>`).join('') : emptyState('🕐','No records yet');
+}
+
+function renderLive() {
+  const errOnly = $('err-only')?.checked;
+  let data = [...S.events];
+  if(errOnly) data = data.filter(e=>e.event==='api_error'||e.event==='order_rejected');
+  const evBdg = e => {
+    if(e.event==='api_error')       return '<span class="ev-bdg eb-err">ERROR</span>';
+    if(e.event==='order_rejected')  return '<span class="ev-bdg eb-warn">REJECTED</span>';
+    if(e.event==='order_initiated') return '<span class="ev-bdg eb-info">NEW</span>';
+    if(['order_activated','notification_sent','payment_charged','stock_reserved'].includes(e.event)) return '<span class="ev-bdg eb-ok">OK</span>';
+    return '<span class="ev-bdg eb-info">EVENT</span>';
+  };
+  $('ev-feed').innerHTML = data.length ? data.map(e=>`
+    <div class="ev-row">
+      <span class="ev-time">${ft(e.timestamp)}</span>
+      <span class="ev-svc svc-${esc(e.service)}">${esc(e.service)}</span>
+      ${evBdg(e)}
+      <span class="ev-msg">
+        ${esc(e.event.replace(/_/g,' '))} — <code>${esc(e.order_id)}</code>
+        ${e.error?`<span class="err-txt"> ↳ ${esc(e.error)}</span>`:''}
+        ${e.reason?`<span class="err-txt"> ↳ ${esc(e.reason)}</span>`:''}
+      </span>
+    </div>`).join('') : emptyState('📡','Waiting for events…');
+}
+
+// ── POLICY & MARKET (loaded once on first visit) ──────────────────────────
+let policyLoaded = false;
+let marketLoaded = false;
+
+async function loadPolicy() {
+  if (policyLoaded) return;
+  policyLoaded = true;
+  const data = await api('/dashboard/policies');
+  if (!data) return;
+  const tb = $('policy-body');
+  const policies = data.policies || [];
+  if (!policies.length) { tb.innerHTML = '<tr><td colspan="7"><div class="empty"><div class="ei">🛡️</div><p>No policies found</p></div></td></tr>'; return; }
+  tb.innerHTML = policies.map(p => {
+    const autoColor = p.auto_allowed ? '#4ade80' : '#f87171';
+    const autoText  = p.auto_allowed ? '✅ Yes' : '🔴 No — Human Required';
+    const ftColor   = p.failure_type === 'api_error' ? '#f87171' : p.failure_type === 'delay' ? '#facc15' : '#fb923c';
+    const actIcons  = {retry:'🔄 Retry', enrich_resubmit:'✏️ Enrich+Resubmit', reroute:'↪️ Reroute', escalate:'🚨 Escalate', token_refresh:'🔑 Token Refresh'};
+    return `<tr>
+      <td class="tdim">${p.id + 1}</td>
+      <td><span style="color:${ftColor};font-weight:600;font-size:.75rem;text-transform:uppercase">${p.failure_type.replace(/_/g,' ')}</span></td>
+      <td><span class="ev-svc svc-${p.service === '*' ? 'api_gateway' : p.service}" style="display:inline-block">${p.service === '*' ? 'Any service' : p.service}</span></td>
+      <td style="font-size:.78rem;font-weight:600">${actIcons[p.action] || p.action}</td>
+      <td style="color:${autoColor};font-weight:700;font-size:.78rem">${autoText}</td>
+      <td class="tdim" style="text-align:center">${p.max_retries === 0 ? '—' : p.max_retries}</td>
+      <td style="font-size:.74rem;color:#64748b;line-height:1.5;max-width:300px">${esc(p.reason)}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function loadMarket() {
+  if (marketLoaded) return;
+  marketLoaded = true;
+  const data = await api('/dashboard/market');
+  if (!data) return;
+
+  $('market-insight').textContent = data.insight || '';
+  $('mkt-proj').textContent = '$' + data.projection_value + 'B';
+  $('mkt-cagr').textContent = data.cagr_percent + '%';
+
+  const points = data.data_points || [];
+  const max    = Math.max(...points.map(p => p.value));
+  const chart  = $('market-chart');
+  const labels = $('market-labels');
+
+  chart.innerHTML = points.map(p => {
+    const h    = Math.round((p.value / max) * 140);
+    const pct  = Math.round((p.value / max) * 100);
+    const col  = `hsl(${130 + pct * 0.8}, 70%, 45%)`;
+    return `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1">
+      <div style="font-size:.7rem;color:#94a3b8;font-weight:600">$${p.value}B</div>
+      <div style="width:100%;height:${h}px;background:${col};border-radius:5px 5px 0 0;min-width:32px;transition:height .5s"></div>
+    </div>`;
+  }).join('');
+
+  labels.innerHTML = points.map(p =>
+    `<div style="flex:1;text-align:center;font-size:.7rem;color:#475569">${p.year}</div>`
+  ).join('');
+}
+
+// ── init ───────────────────────────────────────────────────────────────────
+buildPipeline('ov-pip');
+buildPipeline('mini-pip');
+buildFaultGrid();
+renderPlacedTable();
+tick();
+setInterval(tick, 2000);
+</script>
+</body>
+</html>

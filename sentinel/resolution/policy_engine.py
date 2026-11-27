@@ -1,0 +1,212 @@
+# sentinel/resolution/policy_engine.py
+# Policy-Controlled Recovery — governs WHICH actions Sentinel is allowed
+# to take automatically and WHICH must go to a human operator.
+#
+# This implements USP 02 from the PPT:
+#   "Flexible consent framework and secure data recovery options.
+#    Ensures data privacy and compliance."
+
+from sentinel.telemetry.models import FailureType, ResolutionAction
+
+
+# ── Policy Definitions ─────────────────────────────────────────────────────────
+#
+# Each policy entry defines:
+#   failure_type   : which category of failure this applies to
+#   service        : which service (or "*" for any)
+#   action         : what action is being governed
+#   auto_allowed   : True = Sentinel can act automatically
+#                    False = must escalate to human operator
+#   max_retries    : maximum automatic retry attempts allowed
+#   reason         : human-readable justification for this policy
+#
+# DESIGN PRINCIPLE:
+#   - Reversible, low-risk actions (retry, reroute) → auto-allowed
+#   - Irreversible or financial actions (charge, refund) → human required
+#   - Data-modifying actions (address change) → auto-allowed only for
+#     known-safe transformations (normalisation)
+
+POLICIES = [
+    # ── API Errors ──────────────────────────────────────────────────────────
+    {
+        "failure_type": FailureType.API_ERROR,
+        "service":      "payment",
+        "action":       ResolutionAction.RETRY,
+        "auto_allowed": True,
+        "max_retries":  3,
+        "reason": (
+            "Transient payment failures (504/500) are safe to retry using "
+            "idempotency keys — no duplicate charges can occur."
+        ),
+    },
+    {
+        "failure_type": FailureType.API_ERROR,
+        "service":      "inventory",
+        "action":       ResolutionAction.REROUTE,
+        "auto_allowed": True,
+        "max_retries":  2,
+        "reason": (
+            "Rate-limited inventory requests can be safely rerouted or "
+            "retried after a cooldown window."
+        ),
+    },
+    {
+        "failure_type": FailureType.API_ERROR,
+        "service":      "*",
+        "action":       ResolutionAction.RETRY,
+        "auto_allowed": True,
+        "max_retries":  3,
+        "reason": (
+            "Generic transient API errors are safe to retry with back-off. "
+            "Idempotency keys prevent duplicate side effects."
+        ),
+    },
+    {
+        "failure_type": FailureType.API_ERROR,
+        "service":      "*",
+        "action":       ResolutionAction.TOKEN_REFRESH,
+        "auto_allowed": True,
+        "max_retries":  1,
+        "reason": "Auth token refresh is a safe, non-destructive operation.",
+    },
+
+    # ── Rejections ───────────────────────────────────────────────────────────
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "provisioning",
+        "action":       ResolutionAction.ENRICH_RESUBMIT,
+        "auto_allowed": True,
+        "max_retries":  1,
+        "reason": (
+            "Address normalisation is a deterministic, non-destructive "
+            "transformation. Resubmission is safe as the order has not "
+            "yet been charged."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "payment",
+        "action":       ResolutionAction.ESCALATE,
+        "auto_allowed": False,
+        "max_retries":  0,
+        "reason": (
+            "Credit limit violations involve financial decisions. "
+            "Policy requires human approval before any override."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "inventory",
+        "action":       ResolutionAction.ESCALATE,
+        "auto_allowed": False,
+        "max_retries":  0,
+        "reason": (
+            "Stock-out decisions require manual fulfilment review — "
+            "backorder, substitution or cancellation cannot be automated."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "oms",
+        "action":       ResolutionAction.ESCALATE,
+        "auto_allowed": False,
+        "max_retries":  0,
+        "reason": (
+            "Duplicate order detection requires human verification to "
+            "prevent accidental cancellation of a valid order."
+        ),
+    },
+
+    # ── Delays ───────────────────────────────────────────────────────────────
+    {
+        "failure_type": FailureType.DELAY,
+        "service":      "*",
+        "action":       ResolutionAction.ESCALATE,
+        "auto_allowed": False,
+        "max_retries":  0,
+        "reason": (
+            "SLA delays may indicate systemic issues. Policy requires "
+            "operator awareness before any corrective action."
+        ),
+    },
+]
+
+
+class PolicyEngine:
+    """
+    Checks whether a proposed resolution action is permitted by policy.
+    Implements the consent/compliance framework described in the PPT.
+    """
+
+    def check(
+        self,
+        failure_type: FailureType,
+        service: str,
+        action: ResolutionAction,
+    ) -> dict:
+        """
+        Returns:
+          {
+            "allowed":      bool,
+            "auto_allowed": bool,
+            "max_retries":  int,
+            "policy_reason": str,
+            "policy_id":     int   (index in POLICIES list)
+          }
+        """
+        # Find the most specific matching policy
+        # (service-specific beats wildcard)
+        matched = None
+        for i, p in enumerate(POLICIES):
+            if p["failure_type"] != failure_type and p["failure_type"] != "*":
+                continue
+            if p["action"] != action:
+                continue
+            if p["service"] == service:
+                # Exact service match — highest priority
+                matched = (i, p)
+                break
+            if p["service"] == "*" and matched is None:
+                # Wildcard — use as fallback
+                matched = (i, p)
+
+        if matched:
+            idx, policy = matched
+            return {
+                "allowed":       True,
+                "auto_allowed":  policy["auto_allowed"],
+                "max_retries":   policy["max_retries"],
+                "policy_reason": policy["reason"],
+                "policy_id":     idx,
+            }
+
+        # No policy found → default: escalate for human review
+        return {
+            "allowed":       True,
+            "auto_allowed":  False,
+            "max_retries":   0,
+            "policy_reason": (
+                "No explicit policy defined for this failure/action combination. "
+                "Defaulting to human escalation per compliance requirements."
+            ),
+            "policy_id":     -1,
+        }
+
+    def get_all_policies(self) -> list:
+        """Returns all policies — for the dashboard compliance view."""
+        return [
+            {
+                "id":           i,
+                "failure_type": p["failure_type"].value,
+                "service":      p["service"],
+                "action":       p["action"].value,
+                "auto_allowed": p["auto_allowed"],
+                "max_retries":  p["max_retries"],
+                "reason":       p["reason"],
+            }
+            for i, p in enumerate(POLICIES)
+        ]
+
+
+# Singleton
+policy_engine = PolicyEngine()

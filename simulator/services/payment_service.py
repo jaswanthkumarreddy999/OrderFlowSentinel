@@ -1,0 +1,110 @@
+# simulator/services/payment_service.py
+# Payment Service — charges customer and calls provisioning
+
+import asyncio, time, httpx
+from fastapi import FastAPI, Request
+from pydantic import BaseModel
+import sys, os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
+from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
+from simulator.services.common import emit_event, FaultState, TruthLog, make_router
+
+SERVICE = "payment"
+app = FastAPI(title="Payment Service")
+fault = FaultState()      # types: None | "504" | "500" | "delay" | "credit"
+truth = TruthLog(SERVICE)
+app.include_router(make_router(SERVICE, fault, truth))
+
+PRODUCT_PRICES = {"PROD_001": 299.99, "PROD_002": 149.99, "PROD_003": 599.99}
+# High credit limits so orders only fail when a fault is deliberately injected
+CREDIT_LIMITS = {"CUST_001": 99999.0, "CUST_002": 99999.0, "CUST_003": 99999.0}
+# Limit applied when the "credit" fault is injected (a customer on a low limit)
+LOW_CREDIT_LIMIT = 100.0
+
+
+class OrderPayload(BaseModel):
+    order_id: str
+    customer_id: str
+    product_id: str
+    quantity: int
+    address: str
+
+
+async def _api_error(order_id: str, request: Request, code: int, error: str, detail: str):
+    truth.record(order_id, "api_error", request, code=code, reason=error)
+    await emit_event({
+        "order_id": order_id, "service": SERVICE,
+        "event": "api_error", "timestamp": time.time(),
+        "status_code": code, "error": error
+    })
+    return {"status_code": code, "detail": detail}
+
+
+@app.post("/charge")
+async def charge(order: OrderPayload, request: Request):
+    start = time.time()
+
+    if fault.fires("504"):
+        return await _api_error(order.order_id, request, 504,
+                                "Gateway Timeout — payment provider unreachable",
+                                "Gateway Timeout")
+
+    if fault.fires("500"):
+        return await _api_error(order.order_id, request, 500,
+                                "Internal Server Error — payment processor crash",
+                                "Internal Server Error")
+
+    if fault.fires("delay"):
+        truth.record(order.order_id, "delay", request,
+                     reason="injected processing delay",
+                     onset=start + SLA_THRESHOLDS[SERVICE])
+        await asyncio.sleep(SLA_THRESHOLDS[SERVICE] + 5)
+
+    # Check credit limit
+    price = PRODUCT_PRICES.get(order.product_id, 100.0) * order.quantity
+    limit = CREDIT_LIMITS.get(order.customer_id, 500.0)
+    injected_credit = fault.fires("credit")
+    if injected_credit:
+        limit = LOW_CREDIT_LIMIT
+
+    if price > limit:
+        reason = f"Credit limit exceeded: order total ${price:.2f}, limit ${limit:.2f}"
+        truth.record(order.order_id, "rejection", request, reason=reason,
+                     injected=injected_credit)
+        await emit_event({
+            "order_id": order.order_id, "service": SERVICE,
+            "event": "order_rejected", "timestamp": time.time(),
+            "reason": reason
+        })
+        return {"status": "rejected", "reason": reason}
+
+    # Charge successful — call provisioning
+    downstream_start = time.time()
+    try:
+        async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["provisioning"] + 10) as client:
+            resp = await client.post(
+                f"{SERVICE_URLS['provisioning']}/activate",
+                json=order.model_dump()
+            )
+            result = resp.json()
+    except httpx.TimeoutException:
+        result = {"status": "timeout", "service": "provisioning"}
+    except Exception as e:
+        result = {"status": "error", "detail": str(e)}
+    downstream_time = time.time() - downstream_start
+
+    await emit_event({
+        "order_id": order.order_id, "service": SERVICE,
+        "event": "payment_charged", "timestamp": time.time(),
+        "amount": price,
+        "elapsed_seconds": round((time.time() - start) - downstream_time, 3),
+        "downstream_result": result
+    })
+    return {"status": "ok", "amount_charged": price, "downstream": result}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    from simulator.config import SERVICE_PORTS
+    uvicorn.run("simulator.services.payment_service:app",
+                host="0.0.0.0", port=SERVICE_PORTS["payment"], reload=False)

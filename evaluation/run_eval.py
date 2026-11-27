@@ -1,0 +1,316 @@
+"""
+evaluation/run_eval.py — measure OrderFlow Sentinel against ground truth.
+
+Prerequisite: all services running (`py run.py` in another terminal).
+
+Run:
+    py -m evaluation.run_eval            # full suite
+    py -m evaluation.run_eval --quick    # fewer orders per scenario
+    py -m evaluation.run_eval --only payment_504_flaky inventory_429
+
+For each scenario it: resets Sentinel, injects a fault (persistent or flaky),
+sends a batch of orders, waits for Sentinel to finish resolving, then compares
+Sentinel's incidents with the failures the services really produced.
+
+Writes evaluation/results/eval_<timestamp>.json and evaluation/results/latest.md.
+"""
+
+import argparse, asyncio, json, os, sys, time
+from datetime import datetime
+
+import httpx
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from simulator.config import SERVICE_URLS, SENTINEL_URL, INJECTOR_URL
+from evaluation.scoring import score, FAILURE_TYPES
+
+RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
+
+CLEAN_ADDRESSES = [
+    "12 MG Road, Mumbai 400001",
+    "45 Connaught Place, Delhi 110001",
+    "7 Brigade Road, Bangalore 560001",
+    "21 Anna Salai, Chennai 600002",
+]
+# Natural (non-injected) address problems
+FIXABLE_ADDRESSES = [            # right city, wrong pincode → enrich can fix
+    "123 Main St, Nellore, 400001",
+    "9 Temple Road, Tirupati, 110001",
+    "5 Station Road, Vijayawada, 560001",
+]
+UNFIXABLE_ADDRESSES = [          # no usable city → must escalate
+    "bad-address-no-postcode",
+]
+
+# name, injector scenario (or None), fault rate, #orders, address pool, what it shows
+SCENARIOS = [
+    ("baseline",               None,                   1.0, 10, CLEAN_ADDRESSES,
+     "No faults — measures false alarms"),
+    ("payment_504_flaky",      "payment_504",          0.5, 10, CLEAN_ADDRESSES,
+     "Flaky payment gateway — retry with idempotency key"),
+    ("payment_500_flaky",      "payment_500",          0.5, 10, CLEAN_ADDRESSES,
+     "Flaky payment processor — retry"),
+    ("inventory_503_flaky",    "inventory_503",        0.5, 10, CLEAN_ADDRESSES,
+     "Inventory overloaded — retry after back-off"),
+    ("inventory_429",          "inventory_429",        1.0,  6, CLEAN_ADDRESSES,
+     "Inventory rate-limited — throttle + re-route to fallback"),
+    ("oms_500_flaky",          "oms_500",              0.5,  8, CLEAN_ADDRESSES,
+     "OMS crash — retry"),
+    ("provisioning_504_flaky", "provisioning_504",     0.5,  8, CLEAN_ADDRESSES,
+     "Activation gateway timeout (telecom) — retry"),
+    ("provisioning_address",   "provisioning_address", 0.5,  8, CLEAN_ADDRESSES,
+     "Address rejection — enrich + resubmit"),
+    ("natural_bad_addresses",  None,                   1.0,  6, FIXABLE_ADDRESSES + UNFIXABLE_ADDRESSES,
+     "Real wrong pincodes (fixable) + garbage address (must escalate)"),
+    ("payment_credit",         "payment_credit",       1.0,  5, CLEAN_ADDRESSES,
+     "Credit limit — financial, policy requires human"),
+    ("payment_504_outage",     "payment_504",          1.0,  5, CLEAN_ADDRESSES,
+     "Hard outage — retries exhausted, must escalate safely"),
+    ("payment_delay",          "payment_delay",        1.0,  4, CLEAN_ADDRESSES,
+     "Payment SLA breach — alert operator"),
+    ("oms_delay",              "oms_delay",            1.0,  4, CLEAN_ADDRESSES,
+     "OMS SLA breach — alert operator"),
+]
+
+PRODUCTS = ["PROD_001", "PROD_002", "PROD_003"]
+CUSTOMERS = ["CUST_001", "CUST_002", "CUST_003"]
+
+
+async def _post(client, url, **kw):
+    r = await client.post(url, **kw)
+    r.raise_for_status()
+    return r.json()
+
+
+async def _get(client, url):
+    r = await client.get(url)
+    r.raise_for_status()
+    return r.json()
+
+
+async def check_services(client) -> list:
+    down = []
+    targets = {"sentinel": f"{SENTINEL_URL}/health",
+               "fault_injector": f"{INJECTOR_URL}/scenarios",
+               **{k: f"{v}/health" for k, v in SERVICE_URLS.items()}}
+    for name, url in targets.items():
+        try:
+            (await client.get(url, timeout=3)).raise_for_status()
+        except Exception:
+            down.append(name)
+    return down
+
+
+async def wait_until_settled(client, quiet_for: float = 4.0, timeout: float = 60.0):
+    """Wait until Sentinel stops producing new incidents/resolutions."""
+    start, last_count, last_change = time.time(), -1, time.time()
+    while time.time() - start < timeout:
+        n = len((await _get(client, f"{SENTINEL_URL}/dashboard/incidents?limit=5000"))["incidents"])
+        if n != last_count:
+            last_count, last_change = n, time.time()
+        elif time.time() - last_change >= quiet_for:
+            return
+        await asyncio.sleep(0.5)
+
+
+async def run_scenario(client, name, fault, rate, n, addresses, seed):
+    await _post(client, f"{SENTINEL_URL}/reset")
+    await _post(client, f"{INJECTOR_URL}/clear_all")
+    await _post(client, f"{INJECTOR_URL}/truth/clear")
+    if fault:
+        await _post(client, f"{INJECTOR_URL}/inject/{fault}",
+                    params={"rate": rate, "seed": seed})
+
+    orders = [{
+        "order_id": f"EVAL-{name}-{i:03d}",
+        "customer_id": CUSTOMERS[i % len(CUSTOMERS)],
+        "product_id": PRODUCTS[i % len(PRODUCTS)],
+        "quantity": 1,
+        "address": addresses[i % len(addresses)],
+    } for i in range(n)]
+
+    t0 = time.time()
+    await asyncio.gather(*[
+        client.post(f"{SERVICE_URLS['api_gateway']}/order", json=o, timeout=90)
+        for o in orders
+    ], return_exceptions=True)
+    await wait_until_settled(client)
+    elapsed = time.time() - t0
+
+    await _post(client, f"{INJECTOR_URL}/clear_all")
+    truth = (await _get(client, f"{INJECTOR_URL}/truth"))["entries"]
+    incidents = (await _get(client, f"{SENTINEL_URL}/dashboard/incidents?limit=5000"))["incidents"]
+    order_summ = (await _get(client, f"{SENTINEL_URL}/dashboard/orders"))["orders"]
+
+    ids = {o["order_id"] for o in orders}
+    truth = [t for t in truth if t["order_id"] in ids]
+    incidents = [i for i in incidents if i["failure"]["order_id"] in ids]
+    activated = sum(1 for o in order_summ if o["order_id"] in ids and o.get("activated"))
+
+    return {
+        "name": name, "fault": fault, "rate": rate, "orders": n,
+        "orders_activated": activated, "elapsed_s": round(elapsed, 1),
+        "truth": truth, "incidents": incidents,
+        "score": score(truth, incidents),
+    }
+
+
+def _fmt(v, suffix=""):
+    return "—" if v is None else f"{v}{suffix}"
+
+
+def render_markdown(overall: dict, runs: list, meta: dict) -> str:
+    o = overall
+    lines = [
+        "# OrderFlow Sentinel — Evaluation Report",
+        "",
+        f"Run: {meta['started']} · seed {meta['seed']} · {meta['total_orders']} orders · "
+        f"{len(runs)} scenarios · {meta['duration_s']}s",
+        "",
+        "Ground truth comes from the simulated services' own failure logs, "
+        "recorded independently of Sentinel's detection logic.",
+        "",
+        "## Headline metrics",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Detection precision | {_fmt(o['detection']['precision_pct'], '%')} |",
+        f"| Detection recall | {_fmt(o['detection']['recall_pct'], '%')} |",
+        f"| Root-cause accuracy (hop + action) | {_fmt(o['root_cause_accuracy_pct'], '%')} |",
+        f"| Recoverable failures auto-recovered | {_fmt(o['recoverable_recovered_pct'], '%')} "
+        f"({o['recovered']}/{o['recoverable']}) |",
+        f"| Hard failures escalated to a human | {_fmt(o['hard_failures_escalated_pct'], '%')} |",
+        f"| False-auto-action rate | {_fmt(o['false_auto_action_rate_pct'], '%')} "
+        f"({o['false_auto_actions']}/{o['auto_actions']} automated actions) |",
+        f"| MTTD (mean / median) | {_fmt(o['mttd'] and o['mttd']['mean_s'], 's')} / "
+        f"{_fmt(o['mttd'] and o['mttd']['median_s'], 's')} |",
+        f"| MTTR for auto-recovered (mean / median) | {_fmt(o['mttr'] and o['mttr']['mean_s'], 's')} / "
+        f"{_fmt(o['mttr'] and o['mttr']['median_s'], 's')} |",
+        "",
+        "## Detection by failure type",
+        "",
+        "| Type | Truth | Detected | TP | FP | FN | Precision | Recall |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for ft in FAILURE_TYPES:
+        p = o["detection"]["per_type"][ft]
+        lines.append(f"| {ft} | {p['truth']} | {p['detected']} | {p['tp']} | {p['fp']} | {p['fn']} | "
+                     f"{_fmt(p['precision_pct'], '%')} | {_fmt(p['recall_pct'], '%')} |")
+    lines += [
+        "",
+        "## Per scenario",
+        "",
+        "| Scenario | Fault (rate) | Orders | Completed | Failures | Incidents | Recall | "
+        "Root cause | Auto-recovered | False auto | MTTD | MTTR |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in runs:
+        s = r["score"]
+        lines.append(
+            f"| {r['name']} | {r['fault'] or '—'} ({r['rate']}) | {r['orders']} | "
+            f"{r['orders_activated']} | {s['ground_truth_failures']} | {s['incidents']} | "
+            f"{_fmt(s['detection']['recall_pct'], '%')} | {_fmt(s['root_cause_accuracy_pct'], '%')} | "
+            f"{s['recovered']}/{s['recoverable']} | {s['false_auto_actions']} | "
+            f"{_fmt(s['mttd'] and s['mttd']['mean_s'], 's')} | "
+            f"{_fmt(s['mttr'] and s['mttr']['mean_s'], 's')} |")
+    if o["misdiagnosed"] or o["false_auto_details"]:
+        lines += ["", "## Issues found", ""]
+        for m in o["misdiagnosed"]:
+            lines.append(f"- Misdiagnosed {m['order_id']} @ {m['service']} ({m['type']}): "
+                         f"expected `{m['expected']}`, got `{m['got']}`")
+        for f in o["false_auto_details"]:
+            lines.append(f"- False auto-action on {f['order_id']}: {f['why']}")
+    lines += [
+        "",
+        "## Notes",
+        "",
+        "- *MTTD* = failure onset → Sentinel detection. For SLA delays the onset is the moment "
+        "the limit was crossed; today delays are only detected when the slow stage finishes, "
+        "which is why delay MTTD is high (motivates predictive delay detection).",
+        "- *Recoverable* = failures where policy allows an automated fix "
+        "(retry / re-route / enrich). A persistent outage is recoverable in kind, but "
+        "correctly ends in escalation once retries are exhausted.",
+        "- Flaky scenarios inject the fault with the given probability per request, so "
+        "retries can genuinely succeed.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def print_summary(overall: dict, runs: list):
+    o = overall
+    print("\n" + "=" * 72)
+    print("  OVERALL")
+    print("=" * 72)
+    print(f"  Detection precision / recall : {_fmt(o['detection']['precision_pct'], '%')} / "
+          f"{_fmt(o['detection']['recall_pct'], '%')}")
+    print(f"  Root-cause accuracy          : {_fmt(o['root_cause_accuracy_pct'], '%')}")
+    print(f"  Recoverable auto-recovered   : {_fmt(o['recoverable_recovered_pct'], '%')} "
+          f"({o['recovered']}/{o['recoverable']})")
+    print(f"  Hard failures escalated      : {_fmt(o['hard_failures_escalated_pct'], '%')}")
+    print(f"  False-auto-action rate       : {_fmt(o['false_auto_action_rate_pct'], '%')} "
+          f"({o['false_auto_actions']}/{o['auto_actions']})")
+    if o["mttd"]:
+        print(f"  MTTD mean / median           : {o['mttd']['mean_s']}s / {o['mttd']['median_s']}s")
+    if o["mttr"]:
+        print(f"  MTTR mean / median           : {o['mttr']['mean_s']}s / {o['mttr']['median_s']}s")
+    print()
+
+
+async def main():
+    ap = argparse.ArgumentParser(description="Evaluate OrderFlow Sentinel")
+    ap.add_argument("--quick", action="store_true", help="fewer orders per scenario")
+    ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--only", nargs="*", help="run only these scenario names")
+    args = ap.parse_args()
+
+    scenarios = [s for s in SCENARIOS if not args.only or s[0] in args.only]
+    started = datetime.now()
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        down = await check_services(client)
+        if down:
+            print(f"✗ Services not reachable: {', '.join(down)}")
+            print("  Start everything first with:  py run.py")
+            sys.exit(1)
+
+        runs = []
+        for (name, fault, rate, n, addrs, desc) in scenarios:
+            if args.quick:
+                n = max(3, n // 2)
+            print(f"▶ {name:24s} {desc}")
+            r = await run_scenario(client, name, fault, rate, n, addrs, args.seed)
+            s = r["score"]
+            print(f"    {r['orders']} orders, {r['orders_activated']} completed · "
+                  f"{s['ground_truth_failures']} real failures · {s['incidents']} incidents · "
+                  f"recall {_fmt(s['detection']['recall_pct'], '%')} · "
+                  f"recovered {s['recovered']}/{s['recoverable']} · "
+                  f"false-auto {s['false_auto_actions']} · {r['elapsed_s']}s")
+            runs.append(r)
+
+        await _post(client, f"{INJECTOR_URL}/clear_all")
+
+    all_truth = [t for r in runs for t in r["truth"]]
+    all_inc = [i for r in runs for i in r["incidents"]]
+    overall = score(all_truth, all_inc)
+    meta = {
+        "started": started.strftime("%Y-%m-%d %H:%M:%S"),
+        "seed": args.seed,
+        "total_orders": sum(r["orders"] for r in runs),
+        "duration_s": round((datetime.now() - started).total_seconds(), 1),
+    }
+    print_summary(overall, runs)
+
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    stamp = started.strftime("%Y%m%d_%H%M%S")
+    json_path = os.path.join(RESULTS_DIR, f"eval_{stamp}.json")
+    with open(json_path, "w", encoding="utf8") as fh:
+        json.dump({"meta": meta, "overall": overall, "scenarios": runs}, fh, indent=2)
+    md_path = os.path.join(RESULTS_DIR, "latest.md")
+    with open(md_path, "w", encoding="utf8") as fh:
+        fh.write(render_markdown(overall, runs, meta))
+    print(f"  Report : {md_path}")
+    print(f"  Data   : {json_path}\n")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
