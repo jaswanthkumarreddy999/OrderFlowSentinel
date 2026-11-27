@@ -1138,12 +1138,14 @@ function rcCard(rc) {
   const pct = Math.round((rc.confidence||0)*100);
   const col = pct>=85?'var(--ok)':pct>=65?'var(--warn)':'var(--bad)';
   const act = ACTION_ICONS[rc.suggested_action] || rc.suggested_action;
-  const byClaude = rc.source === 'claude';
-  const badge = byClaude
-    ? '<span class="src claude" title="Diagnosed by Claude from the order\'s event timeline">Claude</span>'
+  // source: 'claude' | 'gemini' (LLM providers) | 'rules' (knowledge base)
+  const byLLM = rc.source && rc.source !== 'rules';
+  const who = {claude:'Claude', gemini:'Gemini'}[rc.source] || 'LLM';
+  const badge = byLLM
+    ? `<span class="src claude" title="Diagnosed by ${who} from the order's event timeline">${who}</span>`
     : `<span class="src rules" title="${esc(rc.fallback_reason || 'Rule-based knowledge base')}">Rules</span>`;
   let cmp = '';
-  if (byClaude && rc.rule_action) {
+  if (byLLM && rc.rule_action) {
     cmp = rc.rule_action === rc.suggested_action
       ? '<span class="rc-cmp">Agrees with rule engine</span>'
       : `<span class="rc-cmp">Rule engine suggested: ${esc(ACTION_ICONS[rc.rule_action] || rc.rule_action)}</span>`;
@@ -1160,7 +1162,7 @@ function rcCard(rc) {
     <div class="rc-cause">${esc(rc.cause)}</div>
     <div class="rc-lbl">Evidence</div>
     <div class="rc-evidence">${esc(rc.evidence)}</div>
-    ${byClaude && rc.reasoning ? `<div class="rc-lbl">Claude's reasoning</div><div class="rc-why">${esc(rc.reasoning)}</div>` : ''}
+    ${byLLM && rc.reasoning ? `<div class="rc-lbl">${who}'s reasoning</div><div class="rc-why">${esc(rc.reasoning)}</div>` : ''}
     <div class="rc-foot"><div class="rc-act">${act}</div>${cmp}</div>
   </div>`;
 }
@@ -1218,10 +1220,13 @@ async function tick() {
   $('uptime').textContent=`↑ ${metrics.uptime_seconds}s`;
   const L = metrics.llm || {};
   $('eng').className = 'eng' + (L.enabled ? ' on' : '');
-  $('eng-txt').innerHTML = L.enabled ? `Diagnosis: <b>Claude</b> · ${esc(L.model)}` : 'Diagnosis: <b>Rules</b>';
+  $('eng-txt').innerHTML = L.enabled
+    ? `Diagnosis: <b>${esc(L.provider)}</b> · ${esc(L.model)}`
+    : 'Diagnosis: <b>Rules</b>';
   $('eng').title = L.enabled
-    ? `Claude diagnoses each failure (${L.ok||0} ok / ${L.failed||0} fell back to rules${L.avg_latency_s ? ', avg ' + L.avg_latency_s + 's' : ''})`
-    : `Rule-based knowledge base — ${L.reason || 'Claude not configured'}`;
+    ? `Fallback chain: ${(L.chain || []).join(' → ')} → rules. ` +
+      `${L.ok||0} answered by an LLM, ${L.failed||0} failed over${L.avg_latency_s ? ', avg ' + L.avg_latency_s + 's' : ''}.`
+    : `Rule-based knowledge base — ${L.reason || 'no LLM configured'}`;
 
   S.metrics     = metrics;
   S.events      = events?.events      || [];

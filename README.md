@@ -136,6 +136,31 @@ Ctrl+C
 
 ---
 
+## AI Layer — LLM Providers (optional)
+
+Root-cause diagnosis and messy-address parsing use an LLM when one is configured,
+trying providers in order and falling back to the rule engine if none can answer:
+
+```
+Claude (Anthropic)  →  Gemini (Google AI Studio)  →  rule-based knowledge base
+```
+
+Save a key once as a Windows user variable (never in code or chat), then start as usual:
+
+```powershell
+setx GEMINI_API_KEY "your-key"        # free tier: Google AI Studio
+setx ANTHROPIC_API_KEY "your-key"     # optional: Claude, tried first
+py run.py
+```
+
+The dashboard header shows which engine is diagnosing (`Diagnosis: Gemini · …`).
+LLMs only *recommend* — the policy engine still decides what runs automatically.
+Answers are schema-validated, low-confidence ones are escalated, and a rate-limited
+provider is skipped until its quota resets. Options (models, effort, order, `SENTINEL_LLM=off`)
+are documented at the top of `sentinel/llm.py`.
+
+---
+
 ## Measuring It — Evaluation Harness
 
 With the services running (`py run.py`), in a second terminal:

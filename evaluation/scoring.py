@@ -136,7 +136,7 @@ def score(truth_entries: List[dict], incidents: List[dict]) -> dict:
         rc = inc["root_cause"]
         src = rc.get("source", "rules")
         diagnosed_by[src] = diagnosed_by.get(src, 0) + 1
-        if src == "claude" and rc.get("rule_action"):
+        if src != "rules" and rc.get("rule_action"):
             compared += 1
             agree += rc["rule_action"] == rc["suggested_action"]
 

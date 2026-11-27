@@ -1,5 +1,5 @@
 # sentinel/analysis/llm_root_cause.py
-# LLM root-cause agent: Claude reads the failing order's full event timeline
+# LLM root-cause agent: an LLM (Claude, else Gemini) reads the failing order's full event timeline
 # and produces a diagnosis (failing hop, cause, evidence, confidence,
 # recommended action) as schema-validated JSON.
 #
@@ -110,7 +110,7 @@ async def analyse(failure: DetectedFailure, events: List[OrderEvent]) -> RootCau
     """Diagnose with Claude; fall back to the rule knowledge base on any problem."""
     rules = rule_agent.analyse(failure)
     if not llm.enabled():
-        return _from_rules(rules, llm.status()["reason"])
+        return _from_rules(rules, llm.unavailable_reason())
 
     sig = _signature(failure)
     hit = _cache.get(sig)
@@ -123,7 +123,7 @@ async def analyse(failure: DetectedFailure, events: List[OrderEvent]) -> RootCau
         return _from_rules(rules, str(e))
 
     rc = validate(failure, data, rules)
-    if rc.source == "claude":
+    if rc.source != "rules":
         _cache[sig] = (time.time(), rc)
     return rc
 
@@ -139,6 +139,7 @@ def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCaus
     except (TypeError, ValueError):
         confidence = 0.0
 
+    provider = data.get("_provider", "claude")
     reasoning = str(data.get("reasoning", "")).strip()
     if confidence < MIN_CONFIDENCE and action != ResolutionAction.ESCALATE.value:
         reasoning += f" [Confidence {confidence:.0%} is below {MIN_CONFIDENCE:.0%}: " \
@@ -152,7 +153,7 @@ def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCaus
         evidence=str(data.get("evidence", "")).strip() or rules.evidence,
         confidence=confidence,
         suggested_action=ResolutionAction(action),
-        source="claude",
+        source=provider,
         reasoning=reasoning or None,
         rule_action=rules.suggested_action,
     )

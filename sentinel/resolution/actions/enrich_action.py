@@ -311,8 +311,8 @@ def _escalate(failure: DetectedFailure, description: str, result: str) -> Resolu
 async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     """
     One-shot address enrichment:
-    1. Understand the address — Claude parses it (any format, any spelling);
-       falls back to the comma-based rule parser when Claude is unavailable
+    1. Understand the address — an LLM (Claude, else Gemini) parses it (any format, any spelling);
+       falls back to the comma-based rule parser when no LLM is available
     2. If the existing pincode already matches the place (India Post), keep it
     3. Otherwise look up the correct pincode via India Post (ground truth)
     4. Resubmit to provisioning ONCE with the corrected address
@@ -326,7 +326,7 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     if parsed is not None:
         if not parsed["is_address"]:
             return _escalate(failure, (
-                f"Claude could not identify a deliverable address.\n"
+                f"The LLM could not identify a deliverable address.\n"
                 f"  Original: '{original_address}'\n"
                 f"  Notes   : {parsed['notes'] or '—'}\n"
                 f"  ACTION REQUIRED: Ask the customer for a valid address."
@@ -334,7 +334,8 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
         places = [p for p in (parsed["town"], parsed["locality"], parsed["district"]) if p]
         street = ", ".join(x for x in (parsed["street"], parsed["locality"])
                            if x and x != parsed["town"]) or rule_street
-        parser_note = (f"Parsed by Claude ({llm.MODEL}): town '{parsed['town'] or '—'}', "
+        who = {"claude": "Claude", "gemini": "Gemini"}.get(parsed.get("_provider"), "LLM")
+        parser_note = (f"Parsed by {who} ({parsed.get('_model', '?')}): town '{parsed['town'] or '—'}', "
                        f"district '{parsed['district'] or '—'}', state '{parsed['state'] or '—'}' "
                        f"— confidence {parsed['confidence']:.0%}")
         if parsed["confidence"] < 0.6:
@@ -348,7 +349,7 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     else:
         places = [rule_city] if rule_city else []
         street = rule_street
-        parser_note = "Parsed by rule-based parser (Claude unavailable)"
+        parser_note = "Parsed by rule-based parser (no LLM available)"
 
     if not places:
         return _escalate(failure, (

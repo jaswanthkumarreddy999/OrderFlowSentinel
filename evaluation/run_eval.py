@@ -168,9 +168,9 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
         f"{len(runs)} scenarios · {meta['duration_s']}s",
         "",
         f"**Diagnosis engine:** {meta['diagnosis_engine']} — "
-        f"{o['diagnosed_by'].get('claude', 0)} incidents diagnosed by Claude, "
-        f"{o['diagnosed_by'].get('rules', 0)} by rules"
-        + (f"; Claude agreed with the rule engine on {o['llm_rule_agreement_pct']}% of its diagnoses"
+        + ", ".join(f"{n} incidents diagnosed by {'rules' if k == 'rules' else k.title()}"
+                    for k, n in sorted(o['diagnosed_by'].items()))
+        + (f"; the LLM agreed with the rule engine on {o['llm_rule_agreement_pct']}% of its diagnoses"
            if o.get('llm_rule_agreement_pct') is not None else "") + ".",
         "",
         "Ground truth comes from the simulated services' own failure logs, "
@@ -304,7 +304,8 @@ async def main():
         "seed": args.seed,
         "total_orders": sum(r["orders"] for r in runs),
         "duration_s": round((datetime.now() - started).total_seconds(), 1),
-        "diagnosis_engine": (f"Claude ({llm_status['model']}, effort {llm_status['effort']})"
+        "diagnosis_engine": (" → ".join(f"{p['label']} ({p['model']})" for p in llm_status["providers"]
+                                         if p["enabled"]) + " → rules"
                              if llm_status.get("enabled") else "Rule-based knowledge base"),
         "llm": llm_status,
     }
