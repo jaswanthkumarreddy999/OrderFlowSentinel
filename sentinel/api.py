@@ -11,7 +11,8 @@ from sentinel.telemetry.models import (
 )
 from sentinel.telemetry.collector import collector
 from sentinel.detection.failure_detector import detector
-from sentinel.analysis.root_cause_agent import root_cause_agent
+from sentinel.analysis import llm_root_cause
+from sentinel import llm
 from sentinel.resolution.resolution_engine import resolution_engine
 from sentinel.feedback.feedback_store import feedback_store
 
@@ -116,8 +117,9 @@ async def ingest_event(event: OrderEvent):
     failure_record["recovered"] = None      # unknown until the resolution finishes
     _push(_failures, failure_record)
 
-    # Root-cause analysis
-    rc = root_cause_agent.analyse(failure)
+    # Root-cause analysis — Claude reads the order's event timeline;
+    # falls back to the rule knowledge base if Claude is unavailable
+    rc = await llm_root_cause.analyse(failure, order_events)
     _push(_root_causes, rc.model_dump())
 
     # Resolution
@@ -166,6 +168,7 @@ async def get_metrics():
         "auto_resolve_rate": round(_metrics["auto_resolved"] / total_f * 100, 1),
         "escalation_rate":   round(_metrics["escalated"]    / total_f * 100, 1),
         "feedback_stats":    feedback_store.get_stats(),
+        "llm":               llm.status(),
     }
 
 
@@ -250,7 +253,13 @@ async def get_market_data():
 
 @app.get("/health")
 async def health():
-    return {"service": "sentinel", "status": "ok"}
+    return {"service": "sentinel", "status": "ok", "llm": llm.status()}
+
+
+@app.get("/llm/status")
+async def llm_status():
+    """Whether diagnosis uses Claude or the rule engine, and call statistics."""
+    return llm.status()
 
 
 @app.post("/reset")

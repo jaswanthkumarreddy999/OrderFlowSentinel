@@ -129,6 +129,17 @@ def score(truth_entries: List[dict], incidents: List[dict]) -> dict:
     )
     hard = sum(1 for k in tp_keys if expected_action(truths[k]) == "escalate")
 
+    # Who diagnosed, and how often Claude agreed with the rule engine
+    diagnosed_by: Dict[str, int] = {}
+    agree = compared = 0
+    for inc in detections.values():
+        rc = inc["root_cause"]
+        src = rc.get("source", "rules")
+        diagnosed_by[src] = diagnosed_by.get(src, 0) + 1
+        if src == "claude" and rc.get("rule_action"):
+            compared += 1
+            agree += rc["rule_action"] == rc["suggested_action"]
+
     all_tp = sum(v["tp"] for v in per_type.values())
     all_fp = sum(v["fp"] for v in per_type.values())
     all_fn = sum(v["fn"] for v in per_type.values())
@@ -154,4 +165,6 @@ def score(truth_entries: List[dict], incidents: List[dict]) -> dict:
         "false_auto_actions": len(false_auto),
         "false_auto_action_rate_pct": _pct(len(false_auto), auto_actions) if auto_actions else 0.0,
         "false_auto_details": false_auto,
+        "diagnosed_by": diagnosed_by,
+        "llm_rule_agreement_pct": _pct(agree, compared),
     }

@@ -8,6 +8,8 @@ import httpx, re
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
 from simulator.config import SERVICE_URLS
 from sentinel.resolution.actions.retry_action import response_failed
+from sentinel.resolution.address_llm import parse_address
+from sentinel import llm
 
 # ── Local fallback cache (used only if India Post API is unreachable) ─────────
 _LOCAL_PINCODE = {
@@ -274,54 +276,113 @@ def extract_city_and_parts(address: str):
     return None, address, existing_pin
 
 
+async def pincode_matches_place(pin: str, places: list):
+    """
+    Does India Post list `pin` under any of the given place names?
+    Returns True / False, or None if the API could not be reached.
+    """
+    names = [p.strip().lower() for p in places if p and len(p.strip()) >= 4]
+    if not names:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            data = (await client.get(f"https://api.postalpincode.in/pincode/{pin}")).json()
+    except Exception:
+        return None
+    if not (data and data[0].get("Status") == "Success" and data[0].get("PostOffice")):
+        return False
+    terms = set()
+    for po in data[0]["PostOffice"]:
+        for field in ("District", "Block", "Division", "Name", "Region"):
+            if po.get(field):
+                terms.add(po[field].strip().lower())
+    for n in names:
+        for cand in {n, CITY_ALIASES.get(n, n)}:
+            if any(cand in t or t in cand for t in terms if len(t) >= 4):
+                return True
+    return False
+
+
+def _escalate(failure: DetectedFailure, description: str, result: str) -> Resolution:
+    return Resolution(order_id=failure.order_id, action=ResolutionAction.ESCALATE,
+                      description=description, auto_applied=False, success=False, result=result)
+
+
 async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     """
     One-shot address enrichment:
-    1. Extract city from address
-    2. Look up correct pincode via India Post API
-    3. Resubmit to provisioning ONCE with the corrected address
-    4. If still rejected → escalate (never loop)
+    1. Understand the address — Claude parses it (any format, any spelling);
+       falls back to the comma-based rule parser when Claude is unavailable
+    2. If the existing pincode already matches the place (India Post), keep it
+    3. Otherwise look up the correct pincode via India Post (ground truth)
+    4. Resubmit to provisioning ONCE with the corrected address
+    5. If anything is uncertain or still rejected → escalate (never loop)
     """
     original_address = order_data.get("address", "")
+    rule_city, rule_street, old_pin = extract_city_and_parts(original_address)
 
-    # Extract city
-    city, street_part, old_pin = extract_city_and_parts(original_address)
-
-    if not city:
-        return Resolution(
-            order_id=failure.order_id,
-            action=ResolutionAction.ESCALATE,
-            description=(
-                f"Cannot enrich address — no city name found.\n"
+    # ── 1. Understand the address ─────────────────────────────────────────
+    parsed = await parse_address(original_address)
+    if parsed is not None:
+        if not parsed["is_address"]:
+            return _escalate(failure, (
+                f"Claude could not identify a deliverable address.\n"
                 f"  Original: '{original_address}'\n"
-                f"  ACTION REQUIRED: Provide a valid address with a city name."
-            ),
-            auto_applied=False,
-            result="no_city — escalated"
-        )
+                f"  Notes   : {parsed['notes'] or '—'}\n"
+                f"  ACTION REQUIRED: Ask the customer for a valid address."
+            ), "not_an_address — escalated")
+        places = [p for p in (parsed["town"], parsed["locality"], parsed["district"]) if p]
+        street = ", ".join(x for x in (parsed["street"], parsed["locality"])
+                           if x and x != parsed["town"]) or rule_street
+        parser_note = (f"Parsed by Claude ({llm.MODEL}): town '{parsed['town'] or '—'}', "
+                       f"district '{parsed['district'] or '—'}', state '{parsed['state'] or '—'}' "
+                       f"— confidence {parsed['confidence']:.0%}")
+        if parsed["confidence"] < 0.6:
+            return _escalate(failure, (
+                f"Address is ambiguous — not auto-correcting.\n"
+                f"  Original: '{original_address}'\n"
+                f"  {parser_note}\n"
+                f"  Notes   : {parsed['notes'] or '—'}\n"
+                f"  ACTION REQUIRED: Confirm the town/district with the customer."
+            ), "low_confidence — escalated")
+    else:
+        places = [rule_city] if rule_city else []
+        street = rule_street
+        parser_note = "Parsed by rule-based parser (Claude unavailable)"
 
-    # Look up pincode
-    correct_pin, source = await lookup_pincode_api(city)
+    if not places:
+        return _escalate(failure, (
+            f"Cannot enrich address — no city name found.\n"
+            f"  Original: '{original_address}'\n"
+            f"  ACTION REQUIRED: Provide a valid address with a city name."
+        ), "no_city — escalated")
+    city = places[0]
 
-    if not correct_pin:
-        return Resolution(
-            order_id=failure.order_id,
-            action=ResolutionAction.ESCALATE,
-            description=(
-                f"Address enrichment failed — {source}.\n"
+    # ── 2/3. Pincode: keep it if already right, else look it up ───────────
+    correct_pin, source = None, ""
+    if old_pin and await pincode_matches_place(old_pin, places):
+        correct_pin, source = old_pin, f"existing pincode {old_pin} verified with India Post"
+    else:
+        reasons = []
+        for place in places:
+            correct_pin, source = await lookup_pincode_api(place)
+            if correct_pin:
+                city = place
+                break
+            reasons.append(source)
+        if not correct_pin:
+            return _escalate(failure, (
+                f"Address enrichment failed — {'; '.join(reasons)}.\n"
                 f"  Original : '{original_address}'\n"
-                f"  City     : '{city}'\n"
+                f"  {parser_note}\n"
                 f"  ACTION REQUIRED: Manually verify and correct the pincode."
-            ),
-            auto_applied=False,
-            result="lookup_failed — escalated"
-        )
+            ), "lookup_failed — escalated")
 
-    # Build corrected address
-    corrected = f"{street_part}, {city}, {correct_pin}"
-
+    city_label = city if any(c.isupper() for c in city) else city.title()
+    corrected = f"{street}, {city_label}, {correct_pin}" if street else f"{city_label}, {correct_pin}"
     enriched_order = {**order_data, "address": corrected}
 
+    # ── 4. Resubmit once ──────────────────────────────────────────────────
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.post(
@@ -330,51 +391,48 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
                 headers={"X-Resubmit": "1", "X-Original-Order": failure.order_id},
             )
             data = resp.json()
-
         failed, _ = response_failed(resp.status_code, data)
         success = not failed and data.get("status") == "ok"
-
-        if success:
-            return Resolution(
-                order_id=failure.order_id,
-                action=ResolutionAction.ENRICH_RESUBMIT,
-                description=(
-                    f"Pincode corrected via {source}.\n"
-                    f"  Original : '{original_address}'\n"
-                    f"  Corrected: '{corrected}'\n"
-                    f"  Old pin  : {old_pin or 'missing'} → New pin: {correct_pin}\n"
-                    f"  Resubmitted to provisioning — SUCCESS ✓"
-                ),
-                auto_applied=True,
-                success=True,
-                result="success"
-            )
-        else:
-            reason = data.get("reason", str(data))
-            return Resolution(
-                order_id=failure.order_id,
-                action=ResolutionAction.ESCALATE,
-                description=(
-                    f"Pincode corrected but provisioning still rejected.\n"
-                    f"  Original : '{original_address}'\n"
-                    f"  Corrected: '{corrected}' (via {source})\n"
-                    f"  Rejection: {reason}\n"
-                    f"  ACTION REQUIRED: Manually verify the full address."
-                ),
-                auto_applied=True,
-                success=False,
-                result="enrichment_failed — escalated"
-            )
-
     except Exception as e:
+        return _escalate(failure, (
+            f"Enrichment exception: {e}\n"
+            f"  Original: '{original_address}'\n"
+            f"  Escalating to operator."
+        ), "error — escalated")
+
+    pin_line = (f"  Pincode  : {old_pin} kept — already correct"
+                if old_pin == correct_pin else
+                f"  Old pin  : {old_pin or 'missing'} → New pin: {correct_pin}")
+    if success:
         return Resolution(
             order_id=failure.order_id,
-            action=ResolutionAction.ESCALATE,
+            action=ResolutionAction.ENRICH_RESUBMIT,
             description=(
-                f"Enrichment exception: {e}\n"
-                f"  Original: '{original_address}'\n"
-                f"  Escalating to operator."
+                f"Address normalised and resubmitted — SUCCESS ✓\n"
+                f"  Original : '{original_address}'\n"
+                f"  Corrected: '{corrected}'\n"
+                f"{pin_line}\n"
+                f"  {parser_note}\n"
+                f"  Pincode source: {source}"
             ),
-            auto_applied=False,
-            result="error — escalated"
+            auto_applied=True,
+            success=True,
+            result="success"
         )
+
+    reason = data.get("reason", str(data))
+    return Resolution(
+        order_id=failure.order_id,
+        action=ResolutionAction.ESCALATE,
+        description=(
+            f"Address corrected but provisioning still rejected.\n"
+            f"  Original : '{original_address}'\n"
+            f"  Corrected: '{corrected}' (pincode via {source})\n"
+            f"  {parser_note}\n"
+            f"  Rejection: {reason}\n"
+            f"  ACTION REQUIRED: Manually verify the full address."
+        ),
+        auto_applied=True,
+        success=False,
+        result="enrichment_failed — escalated"
+    )

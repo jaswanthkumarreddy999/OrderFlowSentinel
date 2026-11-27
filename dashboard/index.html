@@ -245,6 +245,17 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .rc-lbl{font-size:.64rem;color:var(--dim);text-transform:uppercase;letter-spacing:.9px;margin-bottom:3px;font-weight:700}
 .rc-cause{font-size:.8rem;color:var(--text);line-height:1.6;margin-bottom:8px}
 .rc-evidence{font-size:.75rem;color:var(--muted);line-height:1.6;margin-bottom:10px}
+.eng{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);font-size:.72rem;color:var(--muted)}
+.eng b{color:var(--text);font-weight:600}
+.eng .edot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.eng.on{border-color:rgba(123,92,255,.45)}
+.eng.on .edot{background:var(--violet);box-shadow:0 0 0 3px var(--violet-soft)}
+.src{padding:2px 9px;border-radius:999px;font-size:.62rem;font-weight:700;letter-spacing:.4px;text-transform:uppercase}
+.src.claude{background:var(--violet-soft);color:#C4B5FD;border:1px solid rgba(123,92,255,.4)}
+.src.rules{background:var(--surface-2);color:var(--muted);border:1px solid var(--line-2)}
+.rc-why{font-size:.75rem;color:#D6CCFF;line-height:1.6;margin-bottom:10px;padding:9px 12px;border-radius:8px;background:var(--violet-soft);border:1px solid rgba(123,92,255,.25)}
+.rc-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rc-cmp{font-size:.68rem;color:var(--dim)}
 .rc-act{display:inline-flex;align-items:center;gap:6px;background:var(--brand-soft);color:var(--brand);padding:4px 12px;border-radius:999px;font-size:.72rem;font-weight:700}
 
 /* ── resolution cards ── */
@@ -338,6 +349,7 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     <div class="vchip" title="Virtusa Jatayu Innovation Ideathon — Season 6, Stage 2 POC">
       <span class="vdot" data-i="award"></span><span>Built for <b>Virtusa</b> · Jatayu Season 6</span>
     </div>
+    <div class="eng" id="eng" title="Which engine produces root-cause diagnoses"><span class="edot"></span><span id="eng-txt">Diagnosis: …</span></div>
     <button class="btn-ghost" onclick="resetAll()" title="Clear all orders, failures and events"><span data-i="trash"></span>Clear data</button>
     <div class="pill">
       <div class="dot" id="dot"></div>
@@ -1124,25 +1136,39 @@ function failCard(f) {
 
 function rcCard(rc) {
   const pct = Math.round((rc.confidence||0)*100);
-  const col = pct>=85?'#22c55e':pct>=65?'#eab308':'#ef4444';
+  const col = pct>=85?'var(--ok)':pct>=65?'var(--warn)':'var(--bad)';
   const act = ACTION_ICONS[rc.suggested_action] || rc.suggested_action;
+  const byClaude = rc.source === 'claude';
+  const badge = byClaude
+    ? '<span class="src claude" title="Diagnosed by Claude from the order\'s event timeline">Claude</span>'
+    : `<span class="src rules" title="${esc(rc.fallback_reason || 'Rule-based knowledge base')}">Rules</span>`;
+  let cmp = '';
+  if (byClaude && rc.rule_action) {
+    cmp = rc.rule_action === rc.suggested_action
+      ? '<span class="rc-cmp">Agrees with rule engine</span>'
+      : `<span class="rc-cmp">Rule engine suggested: ${esc(ACTION_ICONS[rc.rule_action] || rc.rule_action)}</span>`;
+  }
   return `<div class="rc">
     <div class="rc-top">
-      <span class="rc-hop">🔌 ${esc(rc.failing_hop)}</span>
+      ${badge}
+      <span class="rc-hop">${esc(rc.failing_hop)}</span>
       <code class="rc-oid">${esc(rc.order_id)}</code>
       <span class="rc-conf" style="color:${col}">${pct}% confident</span>
     </div>
     <div class="rc-barw"><div class="rc-bar" style="width:${pct}%;background:${col}"></div></div>
     <div class="rc-lbl">What went wrong</div>
-    <div class="rc-cause">💡 ${esc(rc.cause)}</div>
+    <div class="rc-cause">${esc(rc.cause)}</div>
     <div class="rc-lbl">Evidence</div>
-    <div class="rc-evidence">🔎 ${esc(rc.evidence)}</div>
-    <div class="rc-act">${act}</div>
+    <div class="rc-evidence">${esc(rc.evidence)}</div>
+    ${byClaude && rc.reasoning ? `<div class="rc-lbl">Claude's reasoning</div><div class="rc-why">${esc(rc.reasoning)}</div>` : ''}
+    <div class="rc-foot"><div class="rc-act">${act}</div>${cmp}</div>
   </div>`;
 }
 
 function resCard(r) {
-  const isEsc = r.action==='escalate'||!r.auto_applied;
+  // `success` = the order was actually recovered; a retry that ran out of
+  // attempts was automated but still needs a human
+  const isEsc = !r.success;
   const cls   = isEsc?'esc':'auto';
   const pill  = isEsc?'<span class="res-pill-esc">NEEDS HUMAN</span>':'<span class="res-pill-auto">AUTO FIXED ✓</span>';
   return `<div class="res ${cls}">
@@ -1190,6 +1216,12 @@ async function tick() {
   if(!metrics){ cs.textContent='Offline'; cs.className='dead'; $('dot').className='dot red'; return; }
   cs.textContent='Live'; cs.className=''; $('dot').className='dot';
   $('uptime').textContent=`↑ ${metrics.uptime_seconds}s`;
+  const L = metrics.llm || {};
+  $('eng').className = 'eng' + (L.enabled ? ' on' : '');
+  $('eng-txt').innerHTML = L.enabled ? `Diagnosis: <b>Claude</b> · ${esc(L.model)}` : 'Diagnosis: <b>Rules</b>';
+  $('eng').title = L.enabled
+    ? `Claude diagnoses each failure (${L.ok||0} ok / ${L.failed||0} fell back to rules${L.avg_latency_s ? ', avg ' + L.avg_latency_s + 's' : ''})`
+    : `Rule-based knowledge base — ${L.reason || 'Claude not configured'}`;
 
   S.metrics     = metrics;
   S.events      = events?.events      || [];
@@ -1263,8 +1295,8 @@ async function tick() {
 
   // resolutions — only re-render if changed
   if (changed('resolutions', S.resolutions)) {
-    const rauto = S.resolutions.filter(r=>r.auto_applied&&r.action!=='escalate');
-    const resc  = S.resolutions.filter(r=>!r.auto_applied||r.action==='escalate');
+    const rauto = S.resolutions.filter(r=>r.success);
+    const resc  = S.resolutions.filter(r=>!r.success);
     $('res-auto').innerHTML = rauto.length ? rauto.map(resCard).join('') : emptyState('🟢','Nothing auto-resolved yet');
     $('res-esc').innerHTML  = resc.length  ? resc.map(resCard).join('')  : emptyState('🔴','No escalations yet');
   }

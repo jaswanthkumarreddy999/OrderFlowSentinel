@@ -67,6 +67,11 @@ class RootCause(BaseModel):
     evidence:    str
     confidence:  float  # 0.0–1.0
     suggested_action: ResolutionAction
+    # Who produced this diagnosis: "rules" (knowledge base) or "claude" (LLM agent)
+    source:      str = "rules"
+    reasoning:   Optional[str] = None                  # LLM's short explanation
+    rule_action: Optional[ResolutionAction] = None     # what the rules suggested, for comparison
+    fallback_reason: Optional[str] = None              # why the LLM wasn't used, if it wasn't
 
 
 class Resolution(BaseModel):

@@ -1,0 +1,158 @@
+# sentinel/analysis/llm_root_cause.py
+# LLM root-cause agent: Claude reads the failing order's full event timeline
+# and produces a diagnosis (failing hop, cause, evidence, confidence,
+# recommended action) as schema-validated JSON.
+#
+# Safety layers around the model:
+#   1. Structured output — the response must match the JSON schema.
+#   2. Validation — unknown services/actions are rejected → rule fallback.
+#   3. Low confidence (< 0.5) is downgraded to "escalate" (don't guess).
+#   4. The policy engine still decides whether any action may run automatically.
+#   5. Any API problem → the rule-based knowledge base answers instead.
+
+import re, time
+from typing import List, Optional
+
+from sentinel import llm
+from sentinel.telemetry.models import DetectedFailure, OrderEvent, RootCause, ResolutionAction
+from sentinel.analysis.root_cause_agent import root_cause_agent as rule_agent
+
+SERVICES = ["api_gateway", "oms", "inventory", "payment", "provisioning", "notification"]
+ACTIONS = [a.value for a in ResolutionAction if a != ResolutionAction.NONE]
+MIN_CONFIDENCE = 0.5
+
+SYSTEM_PROMPT = """You are the root-cause analysis agent inside OrderFlow Sentinel, a reliability layer \
+for a multi-service order pipeline: api_gateway → oms → inventory → payment → provisioning → notification.
+
+For one detected failure you receive the failure record and the order's full event timeline. Identify \
+which hop actually failed, the most probable cause, the evidence in the timeline that supports it, \
+how confident you are (0 to 1), and the single best next action.
+
+Actions:
+- retry: transient error (5xx, timeout); safe because retries carry idempotency keys.
+- reroute: rate limit (429) or an overloaded instance; send traffic to a fallback instance.
+- token_refresh: authentication/authorisation failure (401/403).
+- enrich_resubmit: a fixable data problem (e.g. a malformed address or wrong pincode); correct it and resubmit.
+- escalate: anything needing a human decision — financial (credit), stock-outs, duplicates, SLA \
+breaches, or when you are unsure.
+
+A separate policy engine decides whether your recommendation may run automatically, so recommend \
+what is technically right. Base the evidence only on what the timeline shows; say so when evidence \
+is thin, and lower your confidence accordingly. Keep cause, evidence and reasoning to one or two \
+plain sentences each, written for an on-call operator."""
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "failing_hop":      {"type": "string", "enum": SERVICES},
+        "cause":            {"type": "string"},
+        "evidence":         {"type": "string"},
+        "confidence":       {"type": "number"},
+        "suggested_action": {"type": "string", "enum": ACTIONS},
+        "reasoning":        {"type": "string"},
+    },
+    "required": ["failing_hop", "cause", "evidence", "confidence", "suggested_action", "reasoning"],
+    "additionalProperties": False,
+}
+
+# Same failure signature → same diagnosis. Avoids paying for identical calls
+# when one outage hits many orders (each order still gets its own record).
+_CACHE_TTL_S = 600
+_cache: dict = {}
+
+
+def _signature(f: DetectedFailure) -> tuple:
+    msg = (f.error_msg or "").lower()
+    msg = re.sub(r"'[^']*'", "'…'", msg)          # quoted values (addresses, ids)
+    msg = re.sub(r"[\d.,$₹]+", "#", msg)           # numbers, amounts, timings
+    return (f.failure_type.value, f.service, f.error_code, msg[:160])
+
+
+def _timeline(events: List[OrderEvent], limit: int = 25) -> str:
+    if not events:
+        return "(no events recorded)"
+    t0 = events[0].timestamp
+    lines = []
+    for e in events[-limit:]:
+        parts = [f"+{e.timestamp - t0:6.2f}s", f"{e.service:<12}", e.event]
+        if e.status_code:
+            parts.append(f"status={e.status_code}")
+        if e.elapsed_seconds is not None:
+            parts.append(f"own_time={e.elapsed_seconds:.2f}s")
+        if e.error:
+            parts.append(f"error={e.error!r}")
+        if e.reason:
+            parts.append(f"reason={e.reason!r}")
+        lines.append("  ".join(parts))
+    return "\n".join(lines)
+
+
+def _prompt(f: DetectedFailure, events: List[OrderEvent], rules: RootCause) -> str:
+    return f"""Detected failure:
+  type: {f.failure_type.value}
+  service: {f.service}
+  error_code: {f.error_code}
+  message: {f.error_msg}
+
+Order event timeline (oldest first):
+{_timeline(events)}
+
+The rule-based knowledge base suggests: {rules.suggested_action.value} — "{rules.cause}"
+Agree or disagree based on the evidence."""
+
+
+def _from_rules(rules: RootCause, why: str) -> RootCause:
+    return rules.model_copy(update={"source": "rules", "fallback_reason": why,
+                                    "rule_action": rules.suggested_action})
+
+
+async def analyse(failure: DetectedFailure, events: List[OrderEvent]) -> RootCause:
+    """Diagnose with Claude; fall back to the rule knowledge base on any problem."""
+    rules = rule_agent.analyse(failure)
+    if not llm.enabled():
+        return _from_rules(rules, llm.status()["reason"])
+
+    sig = _signature(failure)
+    hit = _cache.get(sig)
+    if hit and time.time() - hit[0] < _CACHE_TTL_S:
+        return hit[1].model_copy(update={"order_id": failure.order_id})
+
+    try:
+        data = await llm.structured(SYSTEM_PROMPT, _prompt(failure, events, rules), SCHEMA)
+    except llm.LLMUnavailable as e:
+        return _from_rules(rules, str(e))
+
+    rc = validate(failure, data, rules)
+    if rc.source == "claude":
+        _cache[sig] = (time.time(), rc)
+    return rc
+
+
+def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCause:
+    """Check the model's answer before anyone acts on it."""
+    hop, action = data.get("failing_hop"), data.get("suggested_action")
+    if hop not in SERVICES or action not in ACTIONS:
+        return _from_rules(rules, f"invalid LLM answer (hop={hop!r}, action={action!r})")
+
+    try:
+        confidence = max(0.0, min(1.0, float(data.get("confidence", 0))))
+    except (TypeError, ValueError):
+        confidence = 0.0
+
+    reasoning = str(data.get("reasoning", "")).strip()
+    if confidence < MIN_CONFIDENCE and action != ResolutionAction.ESCALATE.value:
+        reasoning += f" [Confidence {confidence:.0%} is below {MIN_CONFIDENCE:.0%}: " \
+                     f"downgraded '{action}' to escalate.]"
+        action = ResolutionAction.ESCALATE.value
+
+    return RootCause(
+        order_id=failure.order_id,
+        failing_hop=hop,
+        cause=str(data.get("cause", "")).strip() or rules.cause,
+        evidence=str(data.get("evidence", "")).strip() or rules.evidence,
+        confidence=confidence,
+        suggested_action=ResolutionAction(action),
+        source="claude",
+        reasoning=reasoning or None,
+        rule_action=rules.suggested_action,
+    )
