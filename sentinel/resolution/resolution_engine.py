@@ -6,7 +6,8 @@ from sentinel.telemetry.models import (
     FailureType, ResolutionAction
 )
 from sentinel.resolution.actions import (
-    retry_action, enrich_action, escalate_action, reroute_action, token_refresh_action
+    retry_action, enrich_action, escalate_action, reroute_action, token_refresh_action,
+    alternate_source_action, reschedule_action,
 )
 from sentinel.resolution.policy_engine import policy_engine
 
@@ -52,6 +53,12 @@ class ResolutionEngine:
 
         if action == ResolutionAction.REROUTE:
             return await reroute_action.execute(failure, order_data)
+
+        if action == ResolutionAction.ALTERNATE_SOURCE:
+            return await alternate_source_action.execute(failure, order_data)
+
+        if action == ResolutionAction.RESCHEDULE:
+            return await reschedule_action.execute(failure, order_data)
 
         # ── 3. Fallback — escalate anything unhandled ───────────────────────
         return await escalate_action.execute(failure, root_cause)

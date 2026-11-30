@@ -32,7 +32,14 @@ def expected_action(truth: dict) -> str:
             return "token_refresh"
         return "retry"
     if kind == "rejection":
-        return "enrich_resubmit" if "address" in (truth.get("reason") or "").lower() else "escalate"
+        reason = (truth.get("reason") or "").lower()
+        if "address" in reason:
+            return "enrich_resubmit"
+        if "engineer" in reason:
+            return "reschedule"
+        if "stock" in reason:
+            return "alternate_source"
+        return "escalate"
     return "escalate"   # delays → operator awareness
 
 

@@ -20,6 +20,8 @@ class ResolutionAction(str, Enum):
     ENRICH_RESUBMIT = "enrich_resubmit"
     ESCALATE      = "escalate"
     TOKEN_REFRESH = "token_refresh"
+    ALTERNATE_SOURCE = "alternate_source"   # out of stock → reserve at another warehouse
+    RESCHEDULE    = "reschedule"            # no engineer → rebook the next free install slot
     NONE          = "none"
 
 

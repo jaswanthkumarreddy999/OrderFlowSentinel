@@ -8,7 +8,7 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
-    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+    emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token
 )
 
 SERVICE = "oms"
@@ -18,6 +18,7 @@ app = FastAPI(title="OMS Service")
 fault = FaultState()
 truth = TruthLog(SERVICE)
 app.include_router(make_router(SERVICE, fault, truth))
+mark_recovery_requests(app)
 
 
 class Order(BaseModel):

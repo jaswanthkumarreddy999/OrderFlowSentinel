@@ -8,7 +8,7 @@
 # It is recorded by the service itself, independently of Sentinel's detection
 # logic, so detection precision/recall can be measured honestly.
 
-import random, secrets, time
+import contextvars, random, secrets, time
 from typing import Optional
 import httpx
 from fastapi import APIRouter, Request
@@ -61,23 +61,45 @@ def is_recovery_attempt(request: Optional[Request]) -> bool:
     return bool(h.get("X-Retry-Attempt") or h.get("X-Resubmit"))
 
 
+# Whether the request being handled right now is one of Sentinel's recovery
+# attempts. Set per request by mark_recovery_requests(); read by FaultState so
+# a "transient" fault can hit the first attempt only, like a real blip.
+_IS_RECOVERY = contextvars.ContextVar("is_recovery", default=False)
+
+
+def mark_recovery_requests(app):
+    """Install on a service app so transient faults know which calls are recovery attempts."""
+    @app.middleware("http")
+    async def _mark(request, call_next):
+        token = _IS_RECOVERY.set(is_recovery_attempt(request))
+        try:
+            return await call_next(request)
+        finally:
+            _IS_RECOVERY.reset(token)
+
+
 class FaultState:
     """
     Injected fault for one service.
-      type : None | "500" | "503" | "504" | "429" | "delay" | "address_reject" | "credit" ...
-      rate : probability (0–1) that the fault fires on a given request.
-             1.0 = persistent outage, <1.0 = transient / flaky backend.
+      type      : None | "500" | "503" | "504" | "429" | "delay" | "address_reject" | "credit" ...
+      rate      : probability (0–1) that the fault fires on a given request.
+                  1.0 = persistent outage, <1.0 = flaky backend.
+      transient : True = a one-off blip — the fault hits original requests only,
+                  so Sentinel's recovery attempt gets through (used by the
+                  scenario walkthroughs so a live demo always shows recovery).
     """
 
     def __init__(self):
         self.type: Optional[str] = None
         self.rate: float = 1.0
+        self.transient: bool = False
         self._rng = random.Random()
 
     def set(self, payload: dict):
         self.type = payload.get("type")
         rate = payload.get("rate", 1.0)
         self.rate = 1.0 if rate is None else max(0.0, min(1.0, float(rate)))
+        self.transient = bool(payload.get("transient", False))
         if payload.get("seed") is not None:
             self._rng.seed(payload["seed"])
 
@@ -85,10 +107,12 @@ class FaultState:
         """Should the given fault fire for this request?"""
         if self.type != fault_type:
             return False
+        if self.transient and _IS_RECOVERY.get():
+            return False
         return self.rate >= 1.0 or self._rng.random() < self.rate
 
     def as_dict(self) -> dict:
-        return {"type": self.type, "rate": self.rate}
+        return {"type": self.type, "rate": self.rate, "transient": self.transient}
 
 
 class TruthLog:

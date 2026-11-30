@@ -85,6 +85,30 @@ POLICIES = [
     },
     {
         "failure_type": FailureType.REJECTION,
+        "service":      "inventory",
+        "action":       ResolutionAction.ALTERNATE_SOURCE,
+        "auto_allowed": True,
+        "max_retries":  1,
+        "reason": (
+            "Reserving the item at another warehouse is reversible and happens "
+            "before payment, so nothing is charged twice. If no warehouse has "
+            "stock, the order goes to a human."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "provisioning",
+        "action":       ResolutionAction.RESCHEDULE,
+        "auto_allowed": True,
+        "max_retries":  1,
+        "reason": (
+            "Moving an installation to the next slot with a free engineer is "
+            "routine if it is within 48 hours, and the customer is told the new "
+            "time. Later dates need the customer's agreement, so they escalate."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
         "service":      "payment",
         "action":       ResolutionAction.ESCALATE,
         "auto_allowed": False,
@@ -101,8 +125,8 @@ POLICIES = [
         "auto_allowed": False,
         "max_retries":  0,
         "reason": (
-            "Stock-out decisions require manual fulfilment review — "
-            "backorder, substitution or cancellation cannot be automated."
+            "When no warehouse has the item, the next step is a business "
+            "decision — backorder, substitution or cancellation — so a human makes it."
         ),
     },
     {

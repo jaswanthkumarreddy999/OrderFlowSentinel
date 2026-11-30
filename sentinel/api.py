@@ -29,7 +29,8 @@ from sentinel import llm, storage
 from sentinel.resolution.resolution_engine import resolution_engine
 from sentinel.resolution.policy_engine import policy_engine
 from sentinel.resolution.actions import (
-    retry_action, reroute_action, enrich_action, token_refresh_action
+    retry_action, reroute_action, enrich_action, token_refresh_action,
+    alternate_source_action, reschedule_action,
 )
 from sentinel.feedback.feedback_store import feedback_store
 
@@ -42,6 +43,7 @@ _root_causes: List[dict] = []
 _resolutions: List[dict] = []
 _incidents:   List[dict] = []     # failure + root cause + resolution (+ operator) per incident
 _order_data_cache: dict = {}
+_in_flight: dict = {}             # order_id → incidents still being diagnosed / resolved
 
 _metrics = {
     "total_orders":    0,
@@ -99,6 +101,10 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
     failure_record = failure.model_dump()
     failure_record["recovered"] = None          # unknown until the resolution finishes
     _push(_failures, failure_record)
+    # Visible while it is being handled, so a live walkthrough can show each step
+    incident = {"failure": failure_record, "root_cause": None, "policy": None,
+                "resolution": None, "detected_by": detected_by, "operator": None}
+    _in_flight.setdefault(failure.order_id, []).append(incident)
     storage.audit(detected_by, "failure_detected", failure.order_id,
                   service=failure.service, failure_type=failure.failure_type.value,
                   error_code=failure.error_code, message=failure.error_msg)
@@ -106,6 +112,7 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
     # Diagnose — an LLM reads the order's event timeline; rules if unavailable
     rc = await llm_root_cause.analyse(failure, order_events)
     _push(_root_causes, rc.model_dump())
+    incident["root_cause"] = rc.model_dump()
     storage.audit(rc.source, "diagnosed", failure.order_id,
                   failing_hop=rc.failing_hop, cause=rc.cause, confidence=rc.confidence,
                   suggested_action=rc.suggested_action.value,
@@ -117,6 +124,8 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
     storage.audit("policy_engine", "policy_checked", failure.order_id,
                   action=rc.suggested_action.value, auto_allowed=policy["auto_allowed"],
                   policy_id=policy["policy_id"], reason=policy["policy_reason"])
+    incident["policy"] = {"action": rc.suggested_action.value, "auto_allowed": policy["auto_allowed"],
+                          "reason": policy["policy_reason"], "policy_id": policy["policy_id"]}
 
     order_data = _order_data_cache.get(failure.order_id, {"order_id": failure.order_id})
     resolution = await resolution_engine.resolve(failure, rc, order_data)
@@ -126,15 +135,14 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
                   ("recovery_failed" if resolution.auto_applied else "escalated_to_operator"),
                   failure.order_id, action=resolution.action.value, result=resolution.result)
 
-    incident = {
-        "failure":    failure_record,
-        "root_cause": rc.model_dump(),
-        "resolution": resolution.model_dump(),
-        "detected_by": detected_by,
-        "operator":   None,
-    }
+    incident["resolution"] = resolution.model_dump()
     incident["id"] = storage.save_incident(incident)
     _push(_incidents, incident, limit=5000)
+    pending = _in_flight.get(failure.order_id, [])
+    if incident in pending:
+        pending.remove(incident)
+    if not pending:
+        _in_flight.pop(failure.order_id, None)
 
     feedback_store.record(order_id=failure.order_id, action=resolution.action.value,
                           result=resolution.result or "", failure_type=failure.failure_type.value,
@@ -366,6 +374,8 @@ _ACTIONS = {
     ResolutionAction.REROUTE.value:         reroute_action,
     ResolutionAction.ENRICH_RESUBMIT.value: enrich_action,
     ResolutionAction.TOKEN_REFRESH.value:   token_refresh_action,
+    ResolutionAction.ALTERNATE_SOURCE.value: alternate_source_action,
+    ResolutionAction.RESCHEDULE.value:      reschedule_action,
 }
 
 
@@ -416,6 +426,7 @@ async def reset_all(x_operator_key: Optional[str] = Header(None)):
     for lst in (_failures, _root_causes, _resolutions, _incidents):
         lst.clear()
     _order_data_cache.clear()
+    _in_flight.clear()
     _handled.clear()
     collector._events.clear()
     collector._all_events.clear()
@@ -492,6 +503,90 @@ async def proxy_clear_all():
             return r.json()
     except Exception as e:
         return {"error": str(e)}
+
+
+# ── Scenario walkthroughs (dashboard "Scenarios" tab) ─────────────────────────
+# Each run sends a real order through the simulated pipeline with the
+# scenario's fault switched on, then switches it off again. One at a time,
+# so two walkthroughs never share a fault.
+
+from sentinel.scenarios import SCENARIOS, BY_ID as _SCENARIOS_BY_ID, DEFAULT_ORDER
+
+_scenario_run = {"busy": False, "order_id": None, "scenario": None,
+                 "started": None, "finished": None}
+
+
+@app.get("/scenarios")
+async def list_scenarios():
+    return {"scenarios": SCENARIOS}
+
+
+async def _drive_scenario(s: dict, order: dict):
+    try:
+        async with _httpx.AsyncClient(timeout=10.0) as client:
+            await client.post(f"{INJECTOR_URL}/clear_all")
+            # An early warning needs a learned baseline: send a few normal
+            # orders first if Sentinel has not yet seen enough for this stage
+            if s.get("warmup"):
+                base = watcher.baselines.get(s["stage"])
+                need = max(0, base.MIN_SAMPLES - base.n) if base else 0
+                if need:
+                    _scenario_run["phase"] = f"warming up: {need} normal orders so Sentinel learns normal timing"
+                for i in range(need):
+                    try:
+                        await client.post(f"{SERVICE_URLS['api_gateway']}/order", timeout=30.0,
+                                          json={**DEFAULT_ORDER, "order_id": f"{order['order_id']}-WARMUP{i + 1}"})
+                    except Exception:
+                        pass
+            _scenario_run["phase"] = "order"
+            if s.get("fault"):
+                await client.post(f"{INJECTOR_URL}/inject/{s['fault']}",
+                                  params={"rate": 1.0,
+                                          "transient": "true" if s.get("transient") else "false"})
+            try:
+                await client.post(f"{SERVICE_URLS['api_gateway']}/order", json=order, timeout=60.0)
+            except Exception:
+                pass                          # failures are what the walkthrough is about
+            await asyncio.sleep(1.0)
+    finally:
+        try:
+            async with _httpx.AsyncClient(timeout=5.0) as client:
+                await client.post(f"{INJECTOR_URL}/clear_all")
+        except Exception:
+            pass
+        _scenario_run.update(busy=False, finished=time.time())
+
+
+@app.post("/scenarios/{scenario_id}/run")
+async def run_scenario(scenario_id: str):
+    s = _SCENARIOS_BY_ID.get(scenario_id)
+    if s is None:
+        raise HTTPException(status_code=404, detail="Unknown scenario")
+    if _scenario_run["busy"]:
+        raise HTTPException(status_code=409, detail="Another scenario is still running")
+    tag = scenario_id.upper().replace("_", "-")[:12]
+    order_id = f"SCN-{tag}-{time.strftime('%H%M%S')}"
+    order = {**DEFAULT_ORDER, **s.get("order", {}), "order_id": order_id}
+    _scenario_run.update(busy=True, order_id=order_id, scenario=scenario_id,
+                         started=time.time(), finished=None, phase="starting")
+    storage.audit("operator", "scenario_run", order_id, scenario=scenario_id, fault=s.get("fault"))
+    asyncio.create_task(_drive_scenario(s, order))
+    return {"order_id": order_id, "scenario": scenario_id, "order": order}
+
+
+@app.get("/scenarios/runs/{order_id}")
+async def scenario_status(order_id: str):
+    """Everything Sentinel knows about one walkthrough order, for the live view."""
+    events = collector.get_order_events(order_id)
+    done = [i for i in _incidents if i["failure"]["order_id"] == order_id]
+    return {
+        "order_id": order_id,
+        "running": _scenario_run["busy"] and _scenario_run["order_id"] == order_id,
+        "phase": _scenario_run.get("phase") if _scenario_run["order_id"] == order_id else None,
+        "events": [e.model_dump(exclude_none=True, exclude={"downstream_result"}) for e in events],
+        "incidents": done + list(_in_flight.get(order_id, [])),
+        "warnings": [w for w in watcher.warnings if w["order_id"] == order_id],
+    }
 
 
 if __name__ == "__main__":

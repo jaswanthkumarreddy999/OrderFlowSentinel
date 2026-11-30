@@ -11,16 +11,20 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS, idempotency_key
 from simulator.services.common import (
-    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+    emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token
 )
 
 SERVICE = "inventory"
 INSTANCE = os.environ.get("INVENTORY_INSTANCE", "primary")   # primary | fallback
+# Each instance stands for a warehouse; the fallback doubles as the second
+# warehouse Sentinel can source from when the first is out of stock.
+WAREHOUSE = "Pune warehouse" if INSTANCE == "fallback" else "Mumbai warehouse"
 
 app = FastAPI(title=f"Inventory Service ({INSTANCE})")
 fault = FaultState()
 truth = TruthLog(SERVICE)
 app.include_router(make_router(SERVICE, fault, truth))
+mark_recovery_requests(app)
 
 # Simulated stock levels — auto-replenish so orders keep flowing
 STOCK = {"PROD_001": 50, "PROD_002": 50, "PROD_003": 50}
@@ -78,17 +82,22 @@ async def check_inventory(order: OrderPayload, request: Request):
         if STOCK[prod] < REPLENISH_AT:
             STOCK[prod] = REPLENISH_TO
 
-    # Check stock
-    available = STOCK.get(order.product_id, 0)
+    # Stock-out fault: this warehouse has sold out of the item (a flash sale,
+    # a late inbound shipment). Another warehouse may still have it.
+    injected_stockout = fault.fires("stockout")
+    available = 0 if injected_stockout else STOCK.get(order.product_id, 0)
     if available < order.quantity:
-        reason = f"Insufficient stock: requested {order.quantity}, available {available}"
-        truth.record(order.order_id, "rejection", request, reason=reason, injected=False)
+        reason = (f"Out of stock at the {WAREHOUSE}: {order.product_id} requested "
+                  f"{order.quantity}, available {available}")
+        truth.record(order.order_id, "rejection", request, reason=reason,
+                     injected=injected_stockout)
         await emit_event({
             "order_id": order.order_id, "service": SERVICE,
             "event": "order_rejected", "timestamp": time.time(),
-            "reason": reason
+            "reason": reason, "fixable": True,
+            "extra": {"instance": INSTANCE, "warehouse": WAREHOUSE},
         })
-        return {"status": "rejected", "reason": reason}
+        return {"status": "rejected", "reason": reason, "warehouse": WAREHOUSE}
 
     # Reserve stock and call payment
     STOCK[order.product_id] = available - order.quantity
@@ -112,10 +121,10 @@ async def check_inventory(order: OrderPayload, request: Request):
         "event": "stock_reserved", "timestamp": time.time(),
         "elapsed_seconds": round((time.time() - start) - downstream_time, 3),
         "downstream_result": result,
-        "extra": {"instance": INSTANCE},
+        "extra": {"instance": INSTANCE, "warehouse": WAREHOUSE},
     })
     return {"status": "ok", "stock_reserved": order.quantity,
-            "instance": INSTANCE, "downstream": result}
+            "instance": INSTANCE, "warehouse": WAREHOUSE, "downstream": result}
 
 
 if __name__ == "__main__":

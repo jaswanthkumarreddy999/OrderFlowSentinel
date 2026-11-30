@@ -23,6 +23,14 @@ KNOWLEDGE_BASE = [
         "confidence": 0.88
     },
     {
+        "match": lambda f: (f.failure_type == FailureType.API_ERROR and f.service == "notification"
+                            and f.error_code and f.error_code >= 500),
+        "cause": "Order confirmation not delivered — the SMS/email service failed after the order was activated.",
+        "evidence": "HTTP {error_code} from notification. The order itself succeeded; only the customer message is missing. Resending is safe.",
+        "action": ResolutionAction.RETRY,
+        "confidence": 0.90
+    },
+    {
         "match": lambda f: f.failure_type == FailureType.API_ERROR and f.error_code == 500,
         "cause": "Internal server error — the target service threw an unhandled exception.",
         "evidence": "HTTP 500 from {service}. Could be transient (DB spike, memory pressure). Retry advised; escalate if persistent.",
@@ -66,20 +74,30 @@ KNOWLEDGE_BASE = [
     {
         "match": lambda f: (
             f.failure_type == FailureType.REJECTION
+            and f.error_msg and "engineer" in f.error_msg.lower()
+        ),
+        "cause": "No field engineer free for the booked installation slot — the order cannot be activated as booked.",
+        "evidence": "Rejection from {service}: '{error_msg}'. The order is valid; only the appointment needs to move to a slot with an engineer.",
+        "action": ResolutionAction.RESCHEDULE,
+        "confidence": 0.90
+    },
+    {
+        "match": lambda f: (
+            f.failure_type == FailureType.REJECTION
             and f.error_msg and ("stock" in f.error_msg.lower() or "inventory" in f.error_msg.lower())
         ),
-        "cause": "Insufficient stock — the requested quantity is not available in inventory.",
-        "evidence": "Rejection from {service}: '{error_msg}'. Requires manual fulfilment decision or backorder.",
-        "action": ResolutionAction.ESCALATE,
-        "confidence": 0.92
+        "cause": "Out of stock at the warehouse that received the order — another warehouse may still have it.",
+        "evidence": "Rejection from {service}: '{error_msg}'. Nothing has been charged yet, so the item can be reserved at another warehouse; if none has it, a human decides on backorder or substitute.",
+        "action": ResolutionAction.ALTERNATE_SOURCE,
+        "confidence": 0.90
     },
     {
         "match": lambda f: (
             f.failure_type == FailureType.REJECTION
             and f.error_msg and "duplicate" in f.error_msg.lower()
         ),
-        "cause": "Duplicate order detected — this order ID or customer/product combination already exists.",
-        "evidence": "Rejection from {service}: '{error_msg}'. Likely a retry loop or client-side double-submit.",
+        "cause": "Duplicate order — the customer appears to have submitted the same order twice.",
+        "evidence": "Rejection from {service}: '{error_msg}'. Usually a double click or an app retry. Cancelling the wrong one would lose a real order, so a person confirms which to keep.",
         "action": ResolutionAction.ESCALATE,
         "confidence": 0.88
     },

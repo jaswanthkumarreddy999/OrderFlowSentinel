@@ -115,7 +115,7 @@ success rates per action type, enabling continuous improvement of the resolution
 [Dashboard (3000)]
   → Live pipeline diagram, failures, root causes, resolutions, policies, market data
 [Fault Injector (8010)]
-  → 14 injectable fault scenarios for demo
+  → 17 injectable fault scenarios for demo
 ```
 
 ---
@@ -165,6 +165,8 @@ into the image.
 | **LLM diagnosis** | Claude → Gemini → rules. See *AI Layer* below |
 | **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
 | **Human-in-the-loop** | Escalated incidents can be approved (run the fix), resolved or rejected from the dashboard. Requires the operator key (`SENTINEL_OPERATOR_KEY`, default `operator-demo` for local demos) |
+| **Scenario walkthroughs** | A *Scenarios* tab with 10 real-world order problems (wrong pincode, item sold out, no engineer for the install slot, payment timeout, charged-but-no-confirmation, flash-sale overload, missing confirmation SMS, credit limit, duplicate order, stuck activation). Each can be sorted and filtered, explains what the customer sees and how Sentinel solves it, and runs live: a real order goes through the pipeline and every step (detect, diagnose, policy, action, outcome) appears as it happens |
+| **Stock re-sourcing and rescheduling** | Out of stock at one warehouse → Sentinel reserves the item at another (before payment, so nothing is charged twice). No engineer for the booked slot → it rebooks the earliest slot within 48 hours and tells the customer. Anything outside those bounds goes to a person |
 | **Charge-once payments** | The payment service keeps a ledger and honours `Idempotency-Key`, so a retry after a lost response replays the charge instead of repeating it. The evaluation reports duplicate charges from that ledger |
 | **Persistence and audit** | Incidents and an append-only audit trail of every decision are kept in SQLite (`data/sentinel.db`), reloaded on restart. The audit trail is never cleared, and resets are audited |
 
@@ -216,7 +218,7 @@ are documented at the top of `sentinel/llm.py`.
 With the services running (`py run.py`), in a second terminal:
 
 ```powershell
-py -m evaluation.run_eval          # full suite: 16 scenarios, ~108 orders, ~3 min
+py -m evaluation.run_eval          # full suite: 20 scenarios, ~128 orders, ~4 min
 py -m evaluation.run_eval --quick  # half the orders
 ```
 

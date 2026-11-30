@@ -8,7 +8,7 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
-    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+    emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token
 )
 
 SERVICE = "provisioning"
@@ -16,6 +16,23 @@ app = FastAPI(title="Provisioning Service")
 fault = FaultState()      # types: None | "504" | "address_reject" | "delay"
 truth = TruthLog(SERVICE)
 app.include_router(make_router(SERVICE, fault, truth))
+mark_recovery_requests(app)
+
+
+# Field-engineer calendar (simulated). The slot the customer booked, and the
+# next open slots with an engineer assigned.
+BOOKED_SLOT = "today, 2-4 PM"
+OPEN_SLOTS = [
+    {"slot": "tomorrow, 10 AM-12 PM", "hours_ahead": 20},
+    {"slot": "tomorrow, 4-6 PM", "hours_ahead": 26},
+    {"slot": "in 3 days, 10 AM-12 PM", "hours_ahead": 68},
+]
+
+
+@app.get("/slots")
+async def open_slots():
+    """Next installation slots that have a field engineer free."""
+    return {"booked": BOOKED_SLOT, "open": OPEN_SLOTS}
 
 
 class OrderPayload(BaseModel):
@@ -241,6 +258,22 @@ async def activate(order: OrderPayload, request: Request):
             "fixable": True
         }
 
+    # Installation needs a field engineer. A rebooked slot (X-Install-Slot,
+    # sent by Sentinel's reschedule action) has an engineer assigned.
+    slot = request.headers.get("X-Install-Slot")
+    if not slot and fault.fires("no_engineer"):
+        reason = (f"No field engineer available for the booked installation slot "
+                  f"({BOOKED_SLOT}) in this area")
+        truth.record(order.order_id, "rejection", request, reason=reason)
+        await emit_event({
+            "order_id": order.order_id, "service": "provisioning",
+            "event": "order_rejected", "timestamp": time.time(),
+            "reason": reason, "fixable": True,
+            "extra": {"booked_slot": BOOKED_SLOT},
+        })
+        return {"status": "rejected", "reason": reason, "fixable": True}
+    slot = slot or BOOKED_SLOT
+
     if fault.fires("delay"):
         truth.record(order.order_id, "delay", request,
                      reason="injected processing delay",
@@ -250,12 +283,15 @@ async def activate(order: OrderPayload, request: Request):
     # ── 3. Normal activation ───────────────────────────────────────────────
     await asyncio.sleep(0.5)
 
+    message = "Your order has been activated!"
+    if slot != BOOKED_SLOT:
+        message = f"Your order is confirmed. Installation is booked for {slot}."
     downstream_start = time.time()
     try:
         async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["notification"]) as client:
             resp = await client.post(
                 f"{SERVICE_URLS['notification']}/send",
-                json={**order.model_dump(), "message": "Your order has been activated!"}
+                json={**order.model_dump(), "message": message}
             )
             notif_result = resp.json()
     except Exception as e:
@@ -266,9 +302,11 @@ async def activate(order: OrderPayload, request: Request):
         "order_id": order.order_id, "service": "provisioning",
         "event": "order_activated", "timestamp": time.time(),
         "elapsed_seconds": round((time.time() - start) - downstream_time, 3),
-        "notification": notif_result
+        "notification": notif_result,
+        "extra": {"install_slot": slot},
     })
-    return {"status": "ok", "activated": True, "order_id": order.order_id}
+    return {"status": "ok", "activated": True, "order_id": order.order_id,
+            "install_slot": slot}
 
 
 if __name__ == "__main__":

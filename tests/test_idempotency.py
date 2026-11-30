@@ -16,9 +16,15 @@ ORDER = {"order_id": "T-IDEM-1", "customer_id": "CUST_001",
 
 
 @pytest.fixture
-def client():
-    # Provisioning/Sentinel are not running: those calls fail fast and are
-    # swallowed, which does not affect the charge itself.
+def client(monkeypatch):
+    # Keep telemetry away from any running Sentinel; the provisioning call
+    # fails fast or is swallowed, which does not affect the charge itself.
+    from simulator.services import common
+    async def _noop(event):
+        return None
+    monkeypatch.setattr(common, "emit_event", _noop)
+    monkeypatch.setattr(payment_service, "emit_event", _noop)
+    monkeypatch.setitem(payment_service.SERVICE_URLS, "provisioning", "http://127.0.0.1:9")
     payment_service._clear_ledger()
     payment_service.fault.set({"type": None})
     payment_service.truth.entries.clear()

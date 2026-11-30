@@ -81,6 +81,21 @@ SCENARIOS = {
         "fault": {"type": "delay"},
         "description": "Provisioning hangs mid-activation — SLA breach (stuck order)"
     },
+    "inventory_stockout": {
+        "service": "inventory",
+        "fault": {"type": "stockout"},
+        "description": "Item sold out at the nearest warehouse — another warehouse still has it"
+    },
+    "provisioning_no_engineer": {
+        "service": "provisioning",
+        "fault": {"type": "no_engineer"},
+        "description": "No field engineer free for the booked installation slot"
+    },
+    "oms_duplicate": {
+        "service": "oms",
+        "fault": {"type": "reject"},
+        "description": "Customer double-submitted — OMS rejects the order as a duplicate"
+    },
     "notification_500": {
         "service": "notification",
         "fault": {"type": "500"},
@@ -95,21 +110,23 @@ async def list_scenarios():
 
 
 @app.post("/inject/{scenario_name}")
-async def inject(scenario_name: str, rate: float = 1.0, seed: Optional[int] = None):
+async def inject(scenario_name: str, rate: float = 1.0, seed: Optional[int] = None,
+                 transient: bool = False):
     """
-    rate : probability the fault fires per request (1.0 = persistent outage,
-           e.g. 0.5 = flaky backend where retries can succeed)
-    seed : optional RNG seed for reproducible evaluation runs
+    rate      : probability the fault fires per request (1.0 = persistent outage,
+                e.g. 0.5 = flaky backend where retries can succeed)
+    seed      : optional RNG seed for reproducible evaluation runs
+    transient : a one-off blip — the original request fails, recovery attempts get through
     """
     if scenario_name not in SCENARIOS:
         return {"error": f"Unknown scenario. Available: {list(SCENARIOS.keys())}"}
     s = SCENARIOS[scenario_name]
     url = f"{SERVICE_URLS[s['service']]}/fault"
-    payload = {**s["fault"], "rate": rate, "seed": seed}
+    payload = {**s["fault"], "rate": rate, "seed": seed, "transient": transient}
     async with httpx.AsyncClient() as client:
         resp = await client.post(url, json=payload)
     return {"injected": scenario_name, "description": s["description"],
-            "rate": rate, "response": resp.json()}
+            "rate": rate, "transient": transient, "response": resp.json()}
 
 
 @app.post("/clear/{service_name}")

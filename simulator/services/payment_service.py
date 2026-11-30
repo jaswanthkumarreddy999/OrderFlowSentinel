@@ -8,7 +8,7 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
-    emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
+    emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token
 )
 
 SERVICE = "payment"
@@ -32,6 +32,7 @@ def _clear_ledger():
 
 
 app.include_router(make_router(SERVICE, fault, truth, on_clear=_clear_ledger))
+mark_recovery_requests(app)
 
 
 @app.get("/ledger")

@@ -359,6 +359,78 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
   .vchip{display:none}
   #main{padding:18px 16px 32px}
 }
+/* ── scenarios (judge walkthroughs) ── */
+.scn-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.scn-filter{display:flex;gap:4px;padding:4px;background:var(--inset);border:1px solid var(--line);border-radius:10px}
+.scn-filter button{padding:7px 14px;border:none;border-radius:7px;background:transparent;color:var(--muted);font-weight:600;font-size:.76rem;cursor:pointer;transition:all .15s}
+.scn-filter button.on{background:var(--surface-2);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.scn-sort{display:flex;align-items:center;gap:10px;font-size:.74rem;color:var(--muted);font-weight:600}
+.scn-sort select{background:var(--inset);border:1px solid var(--line-2);color:var(--text);border-radius:8px;padding:7px 10px;font-family:inherit;font-size:.78rem;outline:none;cursor:pointer}
+.scn-sort select:focus{border-color:var(--brand)}
+.scn-count{font-size:.72rem;color:var(--dim)}
+.scn-layout{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:18px;align-items:start}
+.scn-list{display:flex;flex-direction:column;gap:8px}
+.scn-card{display:grid;grid-template-columns:22px 34px 1fr auto;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:inherit;cursor:pointer;transition:all .15s;font-family:inherit}
+.scn-card:hover{border-color:var(--line-2);background:var(--surface-2)}
+.scn-card.on{border-color:rgba(2,245,118,.55);background:linear-gradient(180deg,rgba(2,245,118,.07),var(--surface));box-shadow:0 0 0 3px var(--brand-soft)}
+.scn-num{font-family:var(--display);font-weight:700;font-size:.78rem;color:var(--dim);text-align:center}
+.scn-ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--surface-2);font-size:1.05rem}
+.scn-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.scn-t{font-size:.8rem;font-weight:600;color:var(--text);line-height:1.35}
+.scn-meta{font-size:.68rem;color:var(--dim)}
+.scn-out{font-size:.6rem;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.scn-out.auto{background:var(--brand-soft);color:var(--brand)}
+.scn-out.human{background:var(--warn-soft);color:#FBBF24}
+.scn-detail{padding:22px;display:flex;flex-direction:column;gap:16px}
+.scn-hd{display:flex;gap:16px;align-items:flex-start}
+.scn-big{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;background:var(--surface-2);font-size:1.7rem;flex-shrink:0}
+.scn-kick{font-size:.64rem;font-weight:700;color:var(--brand);text-transform:uppercase;letter-spacing:1.2px}
+.scn-title{font-family:var(--display);font-size:1.2rem;font-weight:700;margin:4px 0 8px;line-height:1.3}
+.scn-chips{display:flex;gap:6px;flex-wrap:wrap}
+.scn-chip{font-size:.66rem;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+.scn-story{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.scn-box{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:12px 13px}
+.scn-box p{font-size:.78rem;color:var(--text);line-height:1.55}
+.scn-box.bad{border-color:rgba(244,63,94,.3);background:linear-gradient(180deg,rgba(244,63,94,.06),var(--inset))}
+.scn-lbl{font-size:.62rem;font-weight:800;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.scn-solve li{color:var(--text)!important}
+.scn-run{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.scn-run .send-btn{width:auto;padding:12px 22px;display:inline-flex;align-items:center;gap:8px}
+.scn-run .send-btn svg.i{width:16px;height:16px}
+.scn-note{font-size:.72rem;color:var(--dim);flex:1;min-width:200px;line-height:1.5}
+.scn-livebox{border:1px solid var(--line-2);border-radius:12px;background:var(--inset);overflow:hidden}
+.scn-now{display:flex;align-items:center;gap:10px;padding:11px 15px;border-bottom:1px solid var(--line);font-size:.78rem;color:var(--muted)}
+.scn-now b{color:var(--text)}
+.scn-now .live-dot{margin-right:0}
+.scn-pip{display:flex;align-items:center;justify-content:center;gap:4px;padding:14px 10px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.scn-pip .pip{min-width:86px;padding:9px 8px}
+.pip.run{border-color:rgba(96,165,250,.55)}
+.pip.run .pip-icon{background:var(--info-soft);color:var(--info)}
+.pip.run .pip-st{color:var(--info)!important}
+.tl-wrap{padding:14px 16px 6px}
+.tl{display:grid;grid-template-columns:26px 1fr;gap:12px;position:relative;padding-bottom:14px}
+.tl:not(:last-child)::after{content:'';position:absolute;left:12px;top:26px;bottom:0;width:2px;background:var(--line-2)}
+.tl-dot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:.72rem;font-weight:800;border:2px solid var(--line-2);background:var(--surface);color:var(--dim);z-index:1}
+.tl-dot svg.i{width:15px;height:15px}
+.tl.done .tl-dot{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+.tl.bad .tl-dot{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}
+.tl.warn .tl-dot{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
+.tl.act .tl-dot{border-color:var(--info);color:var(--info);background:var(--info-soft);animation:blink 1.2s infinite}
+.tl.wait,.tl.skip{opacity:.5}
+.tl-h{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;font-weight:700;color:var(--text);margin:3px 0 4px}
+.tl-t{font-family:var(--mono);font-size:.68rem;color:var(--dim);font-weight:400;white-space:nowrap}
+.tl-b{font-size:.76rem;color:var(--muted);line-height:1.55}
+.tl-b code{color:var(--info)}
+.scn-dim{color:var(--dim)}
+.scn-pre{white-space:pre-wrap;font-family:var(--mono);font-size:.7rem;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-top:6px;line-height:1.55}
+.scn-result{margin:2px 16px 16px;padding:14px 16px;border-radius:10px;font-size:.8rem;line-height:1.6;border:1px solid}
+.scn-result b{font-family:var(--display)}
+.scn-result.good{background:var(--ok-soft);border-color:rgba(34,197,94,.4);color:#C9F5D9}
+.scn-result.human{background:var(--warn-soft);border-color:rgba(245,158,11,.4);color:#FDE7B8}
+.scn-result.pending{background:var(--surface);border-color:var(--line);color:var(--muted)}
+.scn-result .op-btn{margin-top:10px}
+.scn-err{padding:12px 14px;border-radius:10px;background:var(--bad-soft);border:1px solid rgba(244,63,94,.35);color:#FBD0D8;font-size:.78rem}
+@media (max-width:1100px){.scn-layout{grid-template-columns:1fr}.scn-story{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -393,6 +465,7 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     <div class="nav-label">Operate</div>
     <button class="nb on" onclick="go(this,'place')"><span class="ni" data-i="cart"></span>Place Order</button>
     <button class="nb" onclick="go(this,'overview')"><span class="ni" data-i="grid"></span>Overview</button>
+    <button class="nb" onclick="go(this,'scenarios')"><span class="ni" data-i="play"></span>Scenarios</button>
     <button class="nb" onclick="go(this,'inject')"><span class="ni" data-i="zap"></span>Inject Fault</button>
     <div class="nav-label">Monitor</div>
     <button class="nb" onclick="go(this,'live')"><span class="ni" data-i="activity"></span>Live Events<span class="nbadge" id="nb-live"></span></button>
@@ -702,6 +775,37 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
       </div>
     </div>
 
+    <!-- ═══ SCENARIOS (live walkthroughs for judges) ═════════════════════ -->
+    <div class="page" id="page-scenarios">
+      <div class="page-head"><div>
+        <div class="page-kicker">Operate · Show &amp; tell</div>
+        <h1 class="page-title">Real-world scenarios</h1>
+        <div class="page-desc">Ten order problems customers really run into. Pick one, run it live, and watch Sentinel detect, explain and handle it step by step.</div>
+      </div></div>
+      <div class="scn-bar">
+        <div class="scn-filter" id="scn-filter">
+          <button class="on" onclick="setScnFilter(this,'all')">All</button>
+          <button onclick="setScnFilter(this,'auto')">Fixed automatically</button>
+          <button onclick="setScnFilter(this,'human')">Needs a human</button>
+        </div>
+        <div class="scn-sort">
+          <span class="scn-count" id="scn-count"></span>
+          <label for="scn-sort">Sort by</label>
+          <select id="scn-sort" onchange="renderScenarioList()">
+            <option value="rank">Demo order</option>
+            <option value="stage">Where it fails in the pipeline</option>
+            <option value="outcome">Fixed automatically first</option>
+            <option value="category">Category</option>
+            <option value="title">Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+      <div class="scn-layout">
+        <div class="scn-list" id="scn-list"><div class="empty"><p>Loading scenarios…</p></div></div>
+        <div class="panel scn-detail" id="scn-detail"></div>
+      </div>
+    </div>
+
     <!-- ═══ FEEDBACK ══════════════════════════════════════════════════════ -->
     <div class="page" id="page-feedback">
       <div class="page-head"><div>
@@ -837,6 +941,7 @@ const ICONS = {
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   trash:'<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 15h10l1-15"/>',
   send:'<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>',
+  play:'<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5v-7z"/>',
   award:'<circle cx="12" cy="9" r="5"/><path d="M8.5 13 7 22l5-3 5 3-1.5-9"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -856,6 +961,7 @@ function go(btn, tab) {
   // lazy-load heavy tabs on first visit
   if (tab === 'policy') loadPolicy();
   if (tab === 'market') loadMarket();
+  if (tab === 'scenarios' && !SCN.length) loadScenarios();
 }
 
 // ── utils ──────────────────────────────────────────────────────────────────
@@ -1204,7 +1310,7 @@ async function deleteFromSentinel(orderId) {
 }
 
 // ── render helpers ─────────────────────────────────────────────────────────
-const ACTION_ICONS = {retry:'🔄 Retry',enrich_resubmit:'✏️ Fix & Resubmit',reroute:'↪️ Reroute',escalate:'🚨 Escalate',token_refresh:'🔑 Token Refresh'};
+const ACTION_ICONS = {retry:'🔄 Retry',enrich_resubmit:'✏️ Fix & Resubmit',reroute:'↪️ Reroute',escalate:'🚨 Escalate',token_refresh:'🔑 Token Refresh',alternate_source:'🏬 Other Warehouse',reschedule:'📅 Reschedule'};
 
 function failCard(f) {
   const t = f.failure_type;
@@ -1601,11 +1707,238 @@ async function loadMarket() {
   ).join('');
 }
 
+// ── Scenarios: live walkthroughs of real-world order problems ───────────────
+let SCN = [], scnSel = null, scnFilter = 'all', scnRun = null, scnTimer = null;
+const STAGES = ['api_gateway','oms','inventory','payment','provisioning','notification'];
+const STAGE_NAME = {api_gateway:'API Gateway',oms:'OMS',inventory:'Inventory',payment:'Payment',provisioning:'Provisioning',notification:'Notification'};
+const STAGE_ICON = {api_gateway:'globe',oms:'clipboard',inventory:'box',payment:'card',provisioning:'cog',notification:'bell'};
+const OK_EVENTS = {api_gateway:['order_completed'],oms:['order_forwarded'],inventory:['stock_reserved'],
+  payment:['payment_charged'],provisioning:['order_activated'],notification:['notification_sent']};
+const SRC_NAME = {gemini:'Gemini', claude:'Claude', rules:'the rule engine'};
+const actName = a => (ACTION_ICONS[a] || a || '').replace(/^\S+\s/, '');
+
+async function loadScenarios() {
+  const d = await api('/scenarios');
+  if (!d) {
+    $('scn-list').innerHTML = '<div class="scn-err">Sentinel is not reachable on port 9000 — start it with <code>py run.py</code>.</div>';
+    return;
+  }
+  SCN = d.scenarios;
+  renderScenarioList();
+  if (!scnSel && SCN.length) selectScenario(SCN[0].id);
+}
+
+function setScnFilter(btn, f) {
+  scnFilter = f;
+  document.querySelectorAll('#scn-filter button').forEach(b => b.classList.toggle('on', b === btn));
+  renderScenarioList();
+}
+
+function sortedScenarios() {
+  const by = $('scn-sort').value;
+  const cmp = {
+    rank:     (a, b) => a.rank - b.rank,
+    stage:    (a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || a.rank - b.rank,
+    outcome:  (a, b) => (a.outcome === b.outcome ? 0 : a.outcome === 'auto' ? -1 : 1) || a.rank - b.rank,
+    category: (a, b) => a.category.localeCompare(b.category) || a.rank - b.rank,
+    title:    (a, b) => a.title.localeCompare(b.title),
+  }[by] || ((a, b) => a.rank - b.rank);
+  return SCN.filter(s => scnFilter === 'all' || s.outcome === scnFilter).sort(cmp);
+}
+
+const outcomePill = s => s.outcome === 'auto'
+  ? '<span class="scn-out auto">Fixed automatically</span>'
+  : '<span class="scn-out human">Needs a human</span>';
+
+function renderScenarioList() {
+  const list = sortedScenarios();
+  $('scn-count').textContent = `${list.length} of ${SCN.length} scenarios`;
+  $('scn-list').innerHTML = list.map(s => `
+    <button class="scn-card${s.id === scnSel ? ' on' : ''}" onclick="selectScenario('${s.id}')">
+      <span class="scn-num">${s.rank}</span>
+      <span class="scn-ic">${s.icon}</span>
+      <span class="scn-main"><span class="scn-t">${esc(s.title)}</span>
+        <span class="scn-meta">${esc(s.category)} · fails at ${STAGE_NAME[s.stage]}</span></span>
+      ${outcomePill(s)}
+    </button>`).join('') || '<div class="empty"><p>No scenarios match this filter</p></div>';
+}
+
+function selectScenario(id) {
+  scnSel = id;
+  renderScenarioList();
+  renderScenarioDetail();
+}
+
+function renderScenarioDetail() {
+  const s = SCN.find(x => x.id === scnSel);
+  if (!s) return;
+  const busy = scnRun && scnRun.active;
+  const secs = s.warmup ? '15–30' : '5–10';
+  $('scn-detail').innerHTML = `
+    <div class="scn-hd">
+      <div class="scn-big">${s.icon}</div>
+      <div>
+        <div class="scn-kick">Scenario ${s.rank} · ${esc(s.industry)}</div>
+        <h2 class="scn-title">${esc(s.title)}</h2>
+        <div class="scn-chips"><span class="scn-chip">${esc(s.category)}</span>
+          <span class="scn-chip">Fails at ${STAGE_NAME[s.stage]}</span>${outcomePill(s)}</div>
+      </div>
+    </div>
+    <div class="scn-story">
+      <div class="scn-box"><div class="scn-lbl">What the customer sees</div><p>${esc(s.customer_sees)}</p></div>
+      <div class="scn-box"><div class="scn-lbl">Why it happens</div><p>${esc(s.why)}</p></div>
+      <div class="scn-box bad"><div class="scn-lbl">Without Sentinel</div><p>${esc(s.without)}</p></div>
+    </div>
+    <div>
+      <div class="scn-lbl">How Sentinel solves it</div>
+      <ol class="steps scn-solve">${s.solves.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    </div>
+    <div class="scn-run">
+      <button class="send-btn" onclick="runScenario('${s.id}')" ${busy ? 'disabled' : ''}>
+        ${icon('play')} ${busy ? 'Running…' : (scnRun && scnRun.sid === s.id ? 'Run it again' : 'Run it live')}</button>
+      <div class="scn-note">Sends a real order through all six services with this problem switched on,
+        then switches it off. Takes about ${secs} seconds.</div>
+    </div>
+    <div id="scn-live">${scnRun && scnRun.sid === s.id ? liveView(s, scnRun) : ''}</div>`;
+}
+
+async function runScenario(id) {
+  let r, d = {};
+  try {
+    r = await fetch(`${SENTINEL}/scenarios/${id}/run`, { method: 'POST' });
+    d = await r.json();
+  } catch { r = null; }
+  if (!r || !r.ok) {
+    $('scn-live').innerHTML = `<div class="scn-err">${esc((d && d.detail) || 'Could not start the scenario — is Sentinel running?')}</div>`;
+    return;
+  }
+  scnRun = { sid: id, oid: d.order_id, order: d.order, started: Date.now() / 1000, active: true, data: null };
+  renderScenarioDetail();
+  const live = $('scn-live');
+  if (live) live.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  pollScenario();
+}
+
+function runFinished(run) {
+  const d = run.data;
+  if (!d || d.running) return false;
+  const inc = d.incidents || [];
+  return inc.length ? inc.every(i => i.resolution) : true;
+}
+
+async function pollScenario() {
+  clearTimeout(scnTimer);
+  const run = scnRun;
+  if (!run) return;
+  const d = await api(`/scenarios/runs/${encodeURIComponent(run.oid)}`);
+  if (d) run.data = d;
+  const wasActive = run.active;
+  if (runFinished(run) || Date.now() / 1000 - run.started > 90) run.active = false;
+  if (scnSel === run.sid) {
+    if (wasActive && !run.active) renderScenarioDetail();
+    else $('scn-live').innerHTML = liveView(SCN.find(x => x.id === run.sid), run);
+  }
+  if (run.active) scnTimer = setTimeout(pollScenario, 700);
+}
+
+function hopStates(events, warnings) {
+  const st = Object.fromEntries(STAGES.map(k => [k, 'idle']));
+  for (const e of events) {
+    const k = e.service;
+    if (!(k in st)) continue;
+    if (e.event === 'api_error' || e.event === 'order_rejected') st[k] = 'bad';
+    else if (OK_EVENTS[k].includes(e.event)) st[k] = (st[k] === 'bad' || st[k] === 'rec') ? 'rec' : 'ok';
+    else if (e.event === 'stage_started' && st[k] === 'idle') st[k] = 'run';
+  }
+  for (const w of warnings) if (st[w.service] === 'run') st[w.service] = 'slow';
+  return st;
+}
+
+function scnPipeline(events, warnings) {
+  const st = hopStates(events, warnings);
+  const cls = {idle:'idle', run:'run', ok:'ok', bad:'bad', rec:'rec', slow:'bad'};
+  const txt = {idle:'○ Waiting', run:'◌ Working', ok:'✓ OK', bad:'✕ Failed', rec:'↻ Recovered', slow:'⚠ Too slow'};
+  return STAGES.map((k, i) => `${i ? '<div class="pip-arr"></div>' : ''}
+    <div class="pip ${cls[st[k]]}"><div class="pip-icon">${icon(STAGE_ICON[k])}</div>
+      <div class="pip-name">${STAGE_NAME[k]}</div><div class="pip-st">${txt[st[k]]}</div></div>`).join('');
+}
+
+function liveView(s, run) {
+  const d = run.data || { events: [], incidents: [], warnings: [] };
+  const ev = d.events || [], warns = d.warnings || [];
+  const t0 = ev.length ? ev[0].timestamp : run.started;
+  const rel = t => t ? `+${Math.max(0, t - t0).toFixed(1)} s` : '';
+  const inc = (d.incidents || [])[0];
+  const f = inc && inc.failure, rc = inc && inc.root_cause, pol = inc && inc.policy, res = inc && inc.resolution;
+  const has = n => ev.some(e => e.event === n);
+  const over = !run.active;
+  const steps = [];
+
+  steps.push(ev.length
+    ? { st: 'done', t: rel(ev[0].timestamp), h: 'Order placed',
+        b: `<code>${esc(run.oid)}</code> · ${esc(run.order.product_id)} · ${esc(run.order.address)}` }
+    : { st: 'act', h: 'Order placed',
+        b: d.phase && d.phase.startsWith('warming') ? `First ${esc(d.phase)}…` : 'Sending the order to the API gateway…' });
+  for (const w of warns)
+    steps.push({ st: 'warn', t: rel(w.raised_at), h: `Early warning at ${STAGE_NAME[w.service] || w.service}`,
+      b: `${esc(w.message)}<br><span class="scn-dim">Raised <b>${w.lead_time_s} s before</b> the SLA breach, while the order was still running.</span>` });
+  steps.push(f
+    ? { st: 'bad', t: rel(f.detected_at), h: `Problem detected at ${STAGE_NAME[f.service] || f.service}`,
+        b: `${esc(f.error_msg || '')}<br><span class="scn-dim">Spotted ${Math.max(0, f.detected_at - (f.onset_ts || f.detected_at)).toFixed(2)} s after it happened${inc.detected_by === 'stage_watcher' ? ', by the stage watcher, while the stage was still stuck' : ''}.</span>` }
+    : { st: over ? 'skip' : (ev.length ? 'act' : 'wait'), h: 'Problem detected',
+        b: over ? 'No failure happened on this run.' : 'Watching every event for this order…' });
+  steps.push(rc
+    ? { st: 'done', h: `Diagnosed by ${SRC_NAME[rc.source] || rc.source}`,
+        b: `${esc(rc.cause)}<br><span class="scn-dim">${Math.round(rc.confidence * 100)}% confident · recommends <b>${esc(actName(rc.suggested_action))}</b></span>` }
+    : { st: f ? 'act' : 'wait', h: 'Diagnosis', b: f ? 'Reading the order\'s timeline to find the cause…' : '—' });
+  steps.push(pol
+    ? { st: pol.auto_allowed ? 'done' : 'warn',
+        h: pol.auto_allowed ? 'Policy: safe to fix automatically' : 'Policy: a person must decide',
+        b: esc(pol.reason) }
+    : { st: rc ? 'act' : 'wait', h: 'Policy check', b: rc ? 'Checking what may run without a human…' : '—' });
+  steps.push(res
+    ? { st: res.success ? 'done' : (pol && !pol.auto_allowed ? 'warn' : 'bad'), t: rel(res.timestamp),
+        h: res.success ? `Fixed: ${actName(res.action)}` : (pol && pol.auto_allowed ? `Tried to fix, then escalated` : 'Escalated with the diagnosis'),
+        b: `<div class="scn-pre">${esc(res.description)}</div>` }
+    : { st: pol ? 'act' : 'wait', h: 'Action', b: pol ? (pol.auto_allowed ? `Running: ${esc(actName(pol.action))}…` : 'Preparing the escalation…') : '—' });
+
+  const dots = { done: icon('check'), bad: '!', warn: '!', act: '…', wait: '', skip: '' };
+  const tl = steps.map(x => `<div class="tl ${x.st}"><div class="tl-dot">${dots[x.st]}</div>
+    <div><div class="tl-h">${x.h}<span class="tl-t">${x.t || ''}</span></div><div class="tl-b">${x.b}</div></div></div>`).join('');
+
+  const now = steps.find(x => x.st === 'act');
+  const head = run.active
+    ? `<span class="live-dot"></span> Live · <b>${now ? now.h : 'Finishing up'}</b>`
+    : `${icon('check')} Run finished · order <code>${esc(run.oid)}</code>`;
+
+  let result = '';
+  if (over && res && res.success) {
+    const last = ev.length ? ev[ev.length - 1].timestamp : res.timestamp;
+    const fixT = f ? Math.max(0, res.timestamp - (f.onset_ts || f.detected_at)).toFixed(1) : null;
+    result = `<div class="scn-result good"><b>Order completed — the customer never noticed.</b><br>
+      ${has('notification_sent') ? 'The confirmation reached the customer. ' : ''}Problem to fix: <b>${fixT} s</b> ·
+      whole order: <b>${Math.max(0, last - t0).toFixed(1)} s</b> · no human needed.</div>`;
+  } else if (over && res) {
+    result = `<div class="scn-result human"><b>Handed to a person, with the diagnosis already filled in.</b><br>
+      ${has('order_activated') ? 'The order did finish, late — the operator reviews why the SLA was breached. ' : ''}
+      The operator can approve the suggested fix, mark it resolved, or reject the order.
+      <br><button class="op-btn" onclick="go(document.querySelector('.nb[onclick*=resolve]'),'resolve')">Open Resolutions</button></div>`;
+  } else if (over) {
+    result = `<div class="scn-result pending">No problem was detected on this run.</div>`;
+  }
+
+  return `<div class="scn-livebox">
+    <div class="scn-now">${head}</div>
+    <div class="scn-pip">${scnPipeline(ev, warns)}</div>
+    <div class="tl-wrap">${tl}</div>${result}</div>`;
+}
+
 // ── init ───────────────────────────────────────────────────────────────────
 paintIcons();
 buildPipeline('ov-pip');
 buildPipeline('mini-pip');
 buildFaultGrid();
+loadScenarios();
 renderPlacedTable();
 tick();
 setInterval(tick, 2000);
