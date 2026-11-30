@@ -1,6 +1,7 @@
 # sentinel/api/routes/operator.py — actions taken by people.
-# Every endpoint here requires the header  X-Operator-Key: <SENTINEL_OPERATOR_KEY>
-# (default "operator-demo" for local demos — set your own in production).
+# When SENTINEL_OPERATOR_KEY is set, every endpoint here requires the header
+#   X-Operator-Key: <SENTINEL_OPERATOR_KEY>
+# Unset (the default for local use), no key is needed.
 
 import time
 from typing import Optional
@@ -32,7 +33,7 @@ _ACTIONS = {
 
 
 def require_operator(key: Optional[str]):
-    if key != OPERATOR_KEY:
+    if OPERATOR_KEY and key != OPERATOR_KEY:
         raise HTTPException(status_code=401, detail="Operator key required (X-Operator-Key header)")
 
 

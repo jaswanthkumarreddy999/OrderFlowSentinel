@@ -30,7 +30,9 @@ import httpx
 from evaluation.scoring import score, FAILURE_TYPES
 from simulator.config import SERVICE_URLS, SENTINEL_URL, INJECTOR_URL
 
-OPERATOR_HEADERS = {"X-Operator-Key": os.environ.get("SENTINEL_OPERATOR_KEY", "operator-demo")}
+# Only needed when Sentinel requires an operator key
+OPERATOR_HEADERS = ({"X-Operator-Key": os.environ["SENTINEL_OPERATOR_KEY"]}
+                    if os.environ.get("SENTINEL_OPERATOR_KEY") else {})
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 

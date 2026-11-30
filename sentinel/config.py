@@ -38,8 +38,11 @@ SLA_THRESHOLDS = {
     "notification": 5,
 }
 
-# Operator key for human-in-the-loop actions (approve / resolve / reject, reset)
-OPERATOR_KEY = os.environ.get("SENTINEL_OPERATOR_KEY", "operator-demo")
+# Operator key for human-in-the-loop actions (approve / resolve / reject, reset).
+# Off by default: run.py listens on this machine only (127.0.0.1), so nobody
+# else can reach it. Set SENTINEL_OPERATOR_KEY to require a key on any shared
+# or hosted deployment (e.g. Docker, which publishes the ports).
+OPERATOR_KEY = os.environ.get("SENTINEL_OPERATOR_KEY", "").strip()
 
 
 def idempotency_key(order_id: str, service: str) -> str:

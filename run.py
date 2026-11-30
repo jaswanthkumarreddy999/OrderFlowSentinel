@@ -18,6 +18,9 @@ import webbrowser
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DASHBOARD_URL = "http://localhost:3000"
+# Listen on this machine only, so nobody else on the network can reach the
+# dashboard or the APIs. Docker sets OFS_HOST=0.0.0.0 to publish the ports.
+HOST = os.environ.get("OFS_HOST", "127.0.0.1")
 REQUIRED = ["fastapi", "uvicorn", "httpx", "pydantic"]
 
 
@@ -74,7 +77,7 @@ processes = []
 
 def start_service(name, port, module):
     cmd = [sys.executable, "-m", "uvicorn", module,
-           "--host", "0.0.0.0", "--port", str(port)]
+           "--host", HOST, "--port", str(port)]
     env = dict(os.environ)
     if "fallback" in name.lower():
         env["INVENTORY_INSTANCE"] = "fallback"
@@ -91,7 +94,7 @@ def start_service(name, port, module):
 
 
 def start_dashboard():
-    cmd = [sys.executable, "-m", "http.server", "3000", "--directory", "dashboard"]
+    cmd = [sys.executable, "-m", "http.server", "3000", "--bind", HOST, "--directory", "dashboard"]
     proc = subprocess.Popen(
         cmd,
         cwd=BASE,

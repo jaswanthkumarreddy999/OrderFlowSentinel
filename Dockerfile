@@ -4,7 +4,8 @@ FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONIOENCODING=utf-8
+    PYTHONIOENCODING=utf-8 \
+    OFS_HOST=0.0.0.0
 
 WORKDIR /app
 COPY pyproject.toml README.md run.py ./

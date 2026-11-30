@@ -982,22 +982,26 @@ async function api(path){ try{ return await (await fetch(SENTINEL+path)).json();
 async function injectorApi(path){ try{ return await (await fetch(INJECTOR+path)).json(); }catch{ return null; } }
 // Operator key for authenticated actions (approve / resolve / reject, reset, delete).
 // Remembered in this browser only; asked for again if the server rejects it.
-function operatorKey(forceAsk) {
+// Operator key: only asked for if the server requires one (SENTINEL_OPERATOR_KEY set).
+// Locally it is off, so actions just run.
+function operatorKey(ask) {
   let k = null;
   try { k = localStorage.getItem('ofs-operator-key'); } catch {}
-  if (!k || forceAsk) {
-    k = prompt('Operator key (SENTINEL_OPERATOR_KEY on the Sentinel server):');
+  if (ask) {
+    k = prompt('This Sentinel requires an operator key (SENTINEL_OPERATOR_KEY):');
     if (!k) return null;
     try { localStorage.setItem('ofs-operator-key', k); } catch {}
   }
-  return k;
+  return k || '';
 }
 async function postOp(url, body={}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const key = operatorKey(attempt > 0);
-    if (!key) return null;
+    if (key === null) return null;
+    const headers = {'Content-Type':'application/json'};
+    if (key) headers['X-Operator-Key'] = key;
     try {
-      const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json','X-Operator-Key':key}, body:JSON.stringify(body)});
+      const r = await fetch(url, {method:'POST', headers, body:JSON.stringify(body)});
       if (r.status === 401) { try { localStorage.removeItem('ofs-operator-key'); } catch {} continue; }
       return await r.json();
     } catch { return null; }

@@ -18,7 +18,7 @@ services:
       - GEMINI_API_KEY
       - GEMINI_API_KEYS
       - ANTHROPIC_API_KEY
-      - SENTINEL_OPERATOR_KEY=${SENTINEL_OPERATOR_KEY:-operator-demo}
+      - SENTINEL_OPERATOR_KEY        # optional: set it to require an operator key
       - SENTINEL_LLM=${SENTINEL_LLM:-auto}
     volumes:
       - ./data:/app/data       # incidents + audit trail survive restarts
