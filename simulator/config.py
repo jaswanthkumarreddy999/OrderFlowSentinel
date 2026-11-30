@@ -36,5 +36,19 @@ SLA_THRESHOLDS = {
     "notification": 5,
 }
 
+
+def idempotency_key(order_id: str, service: str) -> str:
+    """
+    The Idempotency-Key for an order's call to a service.
+
+    It is derived from the order, not generated per attempt, so the pipeline's
+    first call and every recovery retry (from any path: direct retry, token
+    refresh, or a re-run of the upstream chain) carry the SAME key. That is
+    what lets a service recognise a repeat and avoid, e.g., charging twice
+    when the first charge succeeded but its response was lost.
+    """
+    return f"idem-{order_id}-{service}"
+
+
 # Order generation rate (seconds between new orders)
 ORDER_INTERVAL = 2

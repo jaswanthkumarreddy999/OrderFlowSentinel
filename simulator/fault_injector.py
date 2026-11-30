@@ -65,6 +65,12 @@ SCENARIOS = {
         "fault": {"type": "credit"},
         "description": "Payment rejects order — customer credit limit exceeded"
     },
+    "payment_lost_response": {
+        "service": "payment",
+        "fault": {"type": "lost_response"},
+        "description": "Payment charges the card but the response is lost (HTTP 504) — "
+                       "a retry must not charge twice"
+    },
     "payment_401": {
         "service": "payment",
         "fault": {"type": "401"},

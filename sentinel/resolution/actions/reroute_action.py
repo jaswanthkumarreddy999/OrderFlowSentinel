@@ -5,7 +5,7 @@
 import asyncio
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
 from sentinel.resolution.actions.retry_action import (
-    call_with_backoff, get_idempotency_key, clear_idempotency_key
+    call_with_backoff, get_idempotency_key
 )
 from simulator.config import SERVICE_URLS
 
@@ -43,7 +43,6 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     )
 
     if ok:
-        clear_idempotency_key(failure.order_id, service)
         return Resolution(
             order_id=failure.order_id,
             action=ResolutionAction.REROUTE,

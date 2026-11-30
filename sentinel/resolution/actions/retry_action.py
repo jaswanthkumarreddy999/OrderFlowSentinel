@@ -2,15 +2,10 @@
 # Retries the failed service call with exponential back-off.
 # Uses idempotency keys to prevent duplicate processing (e.g. double-charging).
 
-import asyncio, httpx, uuid
+import asyncio, httpx
 from typing import Optional, Tuple
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
-from simulator.config import SERVICE_URLS
-
-# ── Idempotency store ──────────────────────────────────────────────────────────
-# Maps order_id+service → idempotency_key
-# Same key is reused on retries so the downstream service can deduplicate
-_idempotency_keys: dict = {}
+from simulator.config import SERVICE_URLS, idempotency_key
 
 # Endpoint Sentinel calls to retry each service
 URL_MAP = {
@@ -26,20 +21,12 @@ MAX_ATTEMPTS = 3
 
 def get_idempotency_key(order_id: str, service: str) -> str:
     """
-    Returns the same idempotency key for every retry of the same
-    order+service combination.  A new key is only generated the
-    very first time an order is retried on a given service.
+    The key for this order's call to `service` — the SAME key the pipeline
+    used on the original call. A key minted fresh at retry time would look
+    like a new request to the service, so a charge whose response was lost
+    would be made a second time.
     """
-    slot = f"{order_id}::{service}"
-    if slot not in _idempotency_keys:
-        _idempotency_keys[slot] = f"idem-{uuid.uuid4().hex[:16]}"
-    return _idempotency_keys[slot]
-
-
-def clear_idempotency_key(order_id: str, service: str):
-    """Call this after a confirmed success so the slot can be reused."""
-    slot = f"{order_id}::{service}"
-    _idempotency_keys.pop(slot, None)
+    return idempotency_key(order_id, service)
 
 
 def response_failed(http_status: int, body) -> Tuple[bool, str]:
@@ -131,7 +118,6 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
         url, order_data, idem_key, failure.order_id)
 
     if ok:
-        clear_idempotency_key(failure.order_id, service)
         return Resolution(
             order_id=failure.order_id,
             action=ResolutionAction.RETRY,

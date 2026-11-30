@@ -121,8 +121,13 @@ class TruthLog:
             self.entries = self.entries[-self.limit:]
 
 
-def make_router(service: str, fault: FaultState, truth: TruthLog) -> APIRouter:
-    """Standard /health, /fault and /truth endpoints shared by all services."""
+def make_router(service: str, fault: FaultState, truth: TruthLog,
+                on_clear=None) -> APIRouter:
+    """
+    Standard /health, /fault and /truth endpoints shared by all services.
+    on_clear: optional callback run on /truth/clear, for other per-run
+              records a service keeps (e.g. the payment ledger).
+    """
     router = APIRouter()
 
     @router.get("/health")
@@ -146,6 +151,8 @@ def make_router(service: str, fault: FaultState, truth: TruthLog) -> APIRouter:
     @router.post("/truth/clear")
     async def clear_truth():
         truth.entries.clear()
+        if on_clear:
+            on_clear()
         return {"service": service, "cleared": True}
 
     return router

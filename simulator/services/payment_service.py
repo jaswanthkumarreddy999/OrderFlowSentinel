@@ -13,9 +13,38 @@ from simulator.services.common import (
 
 SERVICE = "payment"
 app = FastAPI(title="Payment Service")
-fault = FaultState()      # types: None | "504" | "500" | "401" | "delay" | "credit"
+# types: None | "504" | "500" | "401" | "delay" | "credit" | "lost_response"
+fault = FaultState()
 truth = TruthLog(SERVICE)
-app.include_router(make_router(SERVICE, fault, truth))
+
+
+# ── Charge ledger + idempotency ─────────────────────────────────────────────
+# Every real charge is recorded here, so duplicate charges can be counted.
+# A charge made with an Idempotency-Key is remembered by that key: a repeat
+# request with the same key does NOT charge again, it replays the result.
+LEDGER: list = []           # one entry per real money movement
+_CHARGED_BY_KEY: dict = {}  # Idempotency-Key -> ledger entry
+
+
+def _clear_ledger():
+    LEDGER.clear()
+    _CHARGED_BY_KEY.clear()
+
+
+app.include_router(make_router(SERVICE, fault, truth, on_clear=_clear_ledger))
+
+
+@app.get("/ledger")
+async def ledger():
+    """Real charges made, and orders charged more than once (should be none)."""
+    counts: dict = {}
+    for c in LEDGER:
+        counts[c["order_id"]] = counts.get(c["order_id"], 0) + 1
+    return {
+        "charges": LEDGER,
+        "charges_per_order": counts,
+        "duplicate_charged_orders": sorted(o for o, n in counts.items() if n > 1),
+    }
 
 PRODUCT_PRICES = {"PROD_001": 299.99, "PROD_002": 149.99, "PROD_003": 599.99}
 # High credit limits so orders only fail when a fault is deliberately injected
@@ -87,7 +116,27 @@ async def charge(order: OrderPayload, request: Request):
         })
         return {"status": "rejected", "reason": reason}
 
-    # Charge successful — call provisioning
+    # Charge — exactly once per Idempotency-Key
+    idem_key = request.headers.get("Idempotency-Key")
+    previous = _CHARGED_BY_KEY.get(idem_key) if idem_key else None
+    replayed = previous is not None
+    if not replayed:
+        entry = {"order_id": order.order_id, "amount": price,
+                 "idempotency_key": idem_key, "timestamp": time.time()}
+        LEDGER.append(entry)
+        if idem_key:
+            _CHARGED_BY_KEY[idem_key] = entry
+
+        # Lost-response fault: the charge went through, but the reply never
+        # reaches the caller (gateway timeout after the processor accepted).
+        # The caller cannot tell it from a failed charge, so it retries —
+        # only the Idempotency-Key stops that retry charging a second time.
+        if fault.fires("lost_response"):
+            return await _api_error(order.order_id, request, 504,
+                                    "Gateway Timeout — payment response lost after charge",
+                                    "Gateway Timeout")
+
+    # Charged (now or earlier) — call provisioning
     downstream_start = time.time()
     try:
         async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["provisioning"] + 10) as client:
@@ -109,7 +158,8 @@ async def charge(order: OrderPayload, request: Request):
         "elapsed_seconds": round((time.time() - start) - downstream_time, 3),
         "downstream_result": result
     })
-    return {"status": "ok", "amount_charged": price, "downstream": result}
+    return {"status": "ok", "amount_charged": price, "idempotent_replay": replayed,
+            "downstream": result}
 
 
 if __name__ == "__main__":

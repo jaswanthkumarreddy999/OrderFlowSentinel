@@ -5,7 +5,7 @@
 import httpx
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
 from sentinel.resolution.actions.retry_action import (
-    URL_MAP, call_with_backoff, get_idempotency_key, clear_idempotency_key
+    URL_MAP, call_with_backoff, get_idempotency_key
 )
 from simulator.config import SERVICE_URLS
 
@@ -39,7 +39,6 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
         extra_headers={"Authorization": f"Bearer {token}"})
 
     if ok:
-        clear_idempotency_key(failure.order_id, service)
         return Resolution(
             order_id=failure.order_id, action=ResolutionAction.TOKEN_REFRESH,
             description=(f"HTTP {failure.error_code} from {service}: access token expired. "

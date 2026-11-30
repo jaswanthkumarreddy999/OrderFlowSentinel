@@ -68,6 +68,8 @@ SCENARIOS = [
      "Credit limit — financial, policy requires human"),
     ("payment_504_outage",     "payment_504",          1.0,  5, CLEAN_ADDRESSES,
      "Hard outage — retries exhausted, must escalate safely"),
+    ("payment_lost_response",  "payment_lost_response", 1.0, 5, CLEAN_ADDRESSES,
+     "Charged but reply lost — retry must replay, not charge twice"),
     ("payment_401",            "payment_401",          1.0,  5, CLEAN_ADDRESSES,
      "Expired service token — refresh token and retry"),
     ("provisioning_delay",     "provisioning_delay",   1.0,  4, CLEAN_ADDRESSES,
@@ -148,8 +150,11 @@ async def run_scenario(client, name, fault, rate, n, addresses, seed):
     incidents = (await _get(client, f"{SENTINEL_URL}/dashboard/incidents?limit=5000"))["incidents"]
     order_summ = (await _get(client, f"{SENTINEL_URL}/dashboard/orders"))["orders"]
     warnings = (await _get(client, f"{SENTINEL_URL}/dashboard/warnings?limit=500"))["warnings"]
+    ledger = await _get(client, f"{SERVICE_URLS['payment']}/ledger")
 
     ids = {o["order_id"] for o in orders}
+    charged = {o: n for o, n in ledger["charges_per_order"].items() if o in ids}
+    duplicate_charged = [o for o in ledger["duplicate_charged_orders"] if o in ids]
     truth = [t for t in truth if t["order_id"] in ids]
     incidents = [i for i in incidents if i["failure"]["order_id"] in ids]
     warnings = [w for w in warnings if w["order_id"] in ids]
@@ -159,6 +164,7 @@ async def run_scenario(client, name, fault, rate, n, addresses, seed):
         "name": name, "fault": fault, "rate": rate, "orders": n,
         "orders_activated": activated, "elapsed_s": round(elapsed, 1),
         "truth": truth, "incidents": incidents, "warnings": warnings,
+        "orders_charged": len(charged), "duplicate_charged": duplicate_charged,
         "score": score(truth, incidents, warnings),
     }
 
@@ -196,6 +202,8 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
         f"| Hard failures escalated to a human | {_fmt(o['hard_failures_escalated_pct'], '%')} |",
         f"| False-auto-action rate | {_fmt(o['false_auto_action_rate_pct'], '%')} "
         f"({o['false_auto_actions']}/{o['auto_actions']} automated actions) |",
+        f"| Orders charged more than once | {len(meta['duplicate_charged'])} "
+        f"(of {meta['orders_charged']} charged, per the payment service's own ledger) |",
         f"| MTTD (mean / median) | {_fmt(o['mttd'] and o['mttd']['mean_s'], 's')} / "
         f"{_fmt(o['mttd'] and o['mttd']['median_s'], 's')} |",
         f"| SLA breaches predicted before they happened | "
@@ -237,13 +245,19 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
                          f"expected `{m['expected']}`, got `{m['got']}`")
         for f in o["false_auto_details"]:
             lines.append(f"- False auto-action on {f['order_id']}: {f['why']}")
+    if meta["duplicate_charged"]:
+        lines += ["", "## Duplicate charges", ""]
+        lines += [f"- {oid} was charged more than once" for oid in meta["duplicate_charged"]]
     lines += [
         "",
         "## Notes",
         "",
         "- *MTTD* = failure onset → Sentinel detection. For SLA delays the onset is the moment "
-        "the limit was crossed; today delays are only detected when the slow stage finishes, "
-        "which is why delay MTTD is high (motivates predictive delay detection).",
+        "the limit was crossed; the stage watcher catches stages that are still running, and "
+        "the early-warning row shows how far ahead of the breach Sentinel warned.",
+        "- *Duplicate charges* are counted from the payment service's own ledger of real "
+        "charges, not from Sentinel. `payment_lost_response` charges the card and then loses "
+        "the reply, so only the shared Idempotency-Key stops the retry charging again.",
         "- *Recoverable* = failures where policy allows an automated fix "
         "(retry / re-route / enrich). A persistent outage is recoverable in kind, but "
         "correctly ends in escalation once retries are exhausted.",
@@ -253,7 +267,7 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def print_summary(overall: dict, runs: list):
+def print_summary(overall: dict, runs: list, meta: dict):
     o = overall
     print("\n" + "=" * 72)
     print("  OVERALL")
@@ -266,6 +280,8 @@ def print_summary(overall: dict, runs: list):
     print(f"  Hard failures escalated      : {_fmt(o['hard_failures_escalated_pct'], '%')}")
     print(f"  False-auto-action rate       : {_fmt(o['false_auto_action_rate_pct'], '%')} "
           f"({o['false_auto_actions']}/{o['auto_actions']})")
+    print(f"  Orders charged more than once: {len(meta['duplicate_charged'])} "
+          f"(of {meta['orders_charged']} charged)")
     if o["mttd"]:
         print(f"  MTTD mean / median           : {o['mttd']['mean_s']}s / {o['mttd']['median_s']}s")
     if o["mttr"]:
@@ -323,8 +339,10 @@ async def main():
                                          if p["enabled"]) + " → rules"
                              if llm_status.get("enabled") else "Rule-based knowledge base"),
         "llm": llm_status,
+        "orders_charged": sum(r["orders_charged"] for r in runs),
+        "duplicate_charged": [o for r in runs for o in r["duplicate_charged"]],
     }
-    print_summary(overall, runs)
+    print_summary(overall, runs, meta)
 
     os.makedirs(RESULTS_DIR, exist_ok=True)
     stamp = started.strftime("%Y%m%d_%H%M%S")

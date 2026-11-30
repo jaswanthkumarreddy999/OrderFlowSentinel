@@ -70,9 +70,16 @@ Every automated action is governed by an explicit policy definition:
 This ensures data privacy and compliance at every step.
 
 ### USP 03 — Idempotency-Safe Retries
-Every retry carries a unique `Idempotency-Key` header. The same key is reused across
-all retry attempts for the same order+service pair. This prevents duplicate charges,
-double-booking or repeated side effects even when retrying financial transactions.
+Every call to the payment service carries an `Idempotency-Key` derived from the order
+(`idem-<order_id>-<service>`), so the pipeline's first call and every recovery retry
+(direct retry, token refresh, or re-running the upstream chain) send the **same** key.
+The payment service records each real charge in a ledger and, when a key repeats,
+replays the earlier result instead of charging again.
+
+This is tested, not just claimed: the `payment_lost_response` fault charges the card and
+then loses the reply (HTTP 504). Sentinel can't tell that from a failed charge, so it
+retries; the shared key turns that retry into a replay. The evaluation counts orders
+charged more than once straight from the payment ledger (`GET :8004/ledger`).
 
 ### USP 04 — Feedback Loop
 Every resolution outcome (success or failure) is recorded. The feedback store tracks
@@ -99,14 +106,16 @@ success rates per action type, enabling continuous improvement of the resolution
 [OrderFlow Sentinel Core (9000)]
   ├─ Telemetry Collector   → stores all events keyed by order_id
   ├─ Failure Detector      → classifies: api_error | delay | rejection
-  ├─ Root-Cause Agent      → knowledge-base → cause + evidence + confidence
+  ├─ Stage Watcher         → stuck / slow stages caught while still running
+  ├─ Root-Cause Agent      → Claude → Gemini → knowledge base → cause + evidence + confidence
   ├─ Policy Engine         → checks compliance before every action
   ├─ Resolution Engine     → retry | reroute | enrich+resubmit | escalate
-  └─ Feedback Store        → records outcomes, tracks success rates
+  ├─ Feedback Store        → records outcomes, tracks success rates
+  └─ Storage               → incidents + append-only audit trail (SQLite)
 [Dashboard (3000)]
   → Live pipeline diagram, failures, root causes, resolutions, policies, market data
 [Fault Injector (8010)]
-  → 8 injectable fault scenarios for demo
+  → 14 injectable fault scenarios for demo
 ```
 
 ---
@@ -156,6 +165,7 @@ into the image.
 | **LLM diagnosis** | Claude → Gemini → rules. See *AI Layer* below |
 | **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
 | **Human-in-the-loop** | Escalated incidents can be approved (run the fix), resolved or rejected from the dashboard. Requires the operator key (`SENTINEL_OPERATOR_KEY`, default `operator-demo` for local demos) |
+| **Charge-once payments** | The payment service keeps a ledger and honours `Idempotency-Key`, so a retry after a lost response replays the charge instead of repeating it. The evaluation reports duplicate charges from that ledger |
 | **Persistence and audit** | Incidents and an append-only audit trail of every decision are kept in SQLite (`data/sentinel.db`), reloaded on restart. The audit trail is never cleared, and resets are audited |
 
 ---
@@ -206,7 +216,7 @@ are documented at the top of `sentinel/llm.py`.
 With the services running (`py run.py`), in a second terminal:
 
 ```powershell
-py -m evaluation.run_eval          # full suite: 13 scenarios, ~90 orders, ~3 min
+py -m evaluation.run_eval          # full suite: 16 scenarios, ~108 orders, ~3 min
 py -m evaluation.run_eval --quick  # half the orders
 ```
 
@@ -217,8 +227,19 @@ simulated service logs the failures it really produced, independently of
 Sentinel's detection logic (`simulator/services/common.py`).
 
 It reports the use-case success metrics: detection precision/recall per failure
-type, root-cause accuracy, MTTD, MTTR, % auto-recovered, and the
-false-auto-action rate. Results go to `evaluation/results/latest.md` (+ JSON).
+type, root-cause accuracy, MTTD, MTTR, % auto-recovered, the
+false-auto-action rate, early SLA warnings, and orders charged more than once.
+Results go to `evaluation/results/latest.md` (+ JSON).
+
+All scenarios are faults we inject ourselves, one at a time, so the scores describe
+these scenarios, not production traffic.
+
+### Unit tests
+
+```powershell
+py -m pip install pytest
+py -m pytest -q
+```
 
 ---
 
@@ -231,93 +252,61 @@ false-auto-action rate. Results go to `evaluation/results/latest.md` (+ JSON).
 
 ---
 
-## Current Limitations & Honest Assessment
+## Address Enrichment — From Rules to Understanding
 
-### The Address Enrichment Problem
+Stage 1 parsed addresses with rules: split on commas to find the city, look the city up
+in the India Post API, and score the post offices to pick a pincode. That works for clean
+input like `123 Main St, Nellore, 400001`, including wrong pincodes, spelling variants
+(`tirupathi` → `517501`), renamed cities (`Kadapa` → Cuddapah) and sub-cities
+(`Rayachoti` → `516269`).
 
-The current address enrichment logic (Stage 1 POC) uses:
-1. A rule-based parser that splits by commas to find the city name
-2. India Post API to look up the correct pincode for that city
-3. A scoring engine to pick the best matching post office
+It broke on messy real-world input: missing commas (`123 Main St rayachoty Kadapa 400001`),
+multi-word city names without delimiters, and transliterations. India has 640+ districts,
+7,000+ sub-districts and 100,000+ pincodes across 22 official languages, so no finite
+ruleset covers it.
 
-**This works well for clean, comma-separated addresses** like
-`123 Main St, Nellore, 400001` and handles common cases like:
-- Wrong pincodes (`Nellore 400001` → `524001`)
-- Spelling variants (`tirupathi` → `tirupati` → `517501`)
-- Renamed cities (`Kadapa` → Cuddapah district → `516001`)
-- Sub-cities as blocks (`Rayachoti` → Cuddapah district, Block: Rayachoti → `516269`)
+**Stage 2 (built)** reads the address the way a postal clerk would
+(`sentinel/resolution/address_llm.py`):
 
-**But it breaks on messy real-world input** like:
-- Missing commas — `123 Main St rayachoty Kadapa 400001` → parser reads
-  `"rayachoty Kadapa"` as one token, API finds nothing
-- Multi-word city names without delimiters
-- Addresses in regional scripts or transliterations
+```
+Raw address (any format, any spelling)
+       ↓
+Step 1 — LLM parse (Claude → Gemini)
+  → { street, locality, town, district, state, pincode_in_text, confidence }
+  The model copies any pincode as written; it never supplies the final one.
+       ↓
+Step 2 — India Post API verification
+  → the authoritative pincode for the parsed town / district
+       ↓
+Step 3 — Decide
+  Confidence ≥ 60% and India Post returns a pincode → fix and resubmit once
+  Low confidence, not an address, no pincode found,
+  or still rejected after the resubmit             → escalate with the reasoning shown
+```
 
-Every new failure pattern requires a new rule. India has 640+ districts,
-7,000+ sub-districts and 100,000+ pincodes across 22 official languages.
-No finite ruleset can cover all of them.
+LLM for meaning, India Post for the facts: a model can confidently produce `516270`
+instead of `516269`, so the pincode always comes from the API. With no LLM key configured,
+enrichment falls back to the Stage 1 rule parser.
 
 ---
 
 ## Stage Roadmap — From POC to AI Brain
 
-### Stage 1 — Rule-Based POC (Current ✅)
+### Stage 1 — Rule-Based POC ✅
 
-What we built:
 - Rule-based failure detector, knowledge-base root-cause agent
-- India Post API for dynamic pincode lookup
-- Scoring engine to pick the best-matching post office
+- India Post API for dynamic pincode lookup, scoring engine for post offices
 - Policy engine, idempotency keys, feedback loop
-- Live dashboard with 10 tabs
+- Live dashboard
 
-**Limitation:** The enrichment engine thinks in rules, not meaning.
-It cannot understand intent the way a human postal clerk does.
+### Stage 2 — Hybrid LLM + Verification ✅ (current)
 
----
-
-### Stage 2 — Hybrid LLM + API Verification (Next)
-
-**The insight:** A human reading `123 Main St, rayachoty Kadapa 400001`
-immediately understands:
-- `rayachoty` = Rayachoti (a town, minor spelling variant)
-- `Kadapa` = the district
-- `400001` = wrong (that's Mumbai's pincode)
-
-They don't need commas. They understand **intent, context and geography**.
-
-**The approach:**
-
-```
-Raw address (any format, any spelling)
-       ↓
-Step 1 — LLM Parse & Structure
-  Prompt: "You are an Indian postal address expert.
-           Parse this address and identify: street, town,
-           district, state, pincode. Fix spelling errors.
-           Return structured JSON."
-  → { street, town, district, state, existing_pincode }
-       ↓
-Step 2 — India Post API Verification
-  Use the LLM-extracted city name to call India Post API
-  → confirmed correct pincode (authoritative ground truth)
-       ↓
-Step 3 — Confidence Score
-  High confidence (LLM + API agree) → auto-fix and resubmit
-  Low confidence (LLM uncertain)    → show reasoning to operator
-                                      suggest correction, don't guess
-```
-
-**Why LLM + API is better than LLM alone:**
-- LLMs can hallucinate pincodes — they might confidently produce `516270`
-  instead of `516269`
-- India Post API is the authoritative source — 100% accurate for real pincodes
-- Together: LLM handles the messy human input, API provides ground truth
-
-**Recommended models:**
-- `GPT-4o mini` — cheap (~$0.00015/call), fast (1-2s), excellent at
-  structured Indian address parsing
-- `Gemini 1.5 Flash` — free tier available, good at Indian geography
-- `ai4bharat/indic-bert` — open-source, trained on Indian text, can run locally
+- LLM root-cause diagnosis (Claude → Gemini → rules), schema-validated, policy still decides
+- LLM address parsing verified against India Post
+- Stage watcher, predictive SLA alerts, incident clustering
+- Token refresh, operator approve / resolve / reject, SQLite audit trail
+- Charge-once payments: shared idempotency keys and a payment ledger
+- Evaluation harness scored against ground truth from the services themselves
 
 ---
 

@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
+from simulator.config import SERVICE_URLS, SLA_THRESHOLDS, idempotency_key
 from simulator.services.common import (
     emit_event, FaultState, TruthLog, make_router, stage_started, has_valid_token
 )
@@ -97,7 +97,8 @@ async def check_inventory(order: OrderPayload, request: Request):
         async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["payment"] + 10) as client:
             resp = await client.post(
                 f"{SERVICE_URLS['payment']}/charge",
-                json=order.model_dump()
+                json=order.model_dump(),
+                headers={"Idempotency-Key": idempotency_key(order.order_id, "payment")},
             )
             result = resp.json()
     except httpx.TimeoutException:
