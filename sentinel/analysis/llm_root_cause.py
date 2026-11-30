@@ -29,7 +29,10 @@ which hop actually failed, the most probable cause, the evidence in the timeline
 how confident you are (0 to 1), and the single best next action.
 
 Actions:
-- retry: transient error (5xx, timeout); safe because retries carry idempotency keys.
+- retry: transient error (5xx, timeout); safe because retries carry idempotency keys. This includes \
+a payment timeout where the charge may already have gone through: the payment service recognises \
+the repeated idempotency key and replays the first result instead of charging again, so a retry \
+cannot double-charge.
 - reroute: rate limit (429) or an overloaded instance; send traffic to a fallback instance.
 - token_refresh: authentication/authorisation failure (401/403).
 - enrich_resubmit: a fixable data problem (e.g. a malformed address or wrong pincode); correct it and resubmit.
