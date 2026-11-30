@@ -23,15 +23,19 @@ def _rej(service, msg):
 
 # ── Catalogue ────────────────────────────────────────────────────────────────
 
-def test_catalogue_has_ten_unique_ranked_scenarios():
-    assert len(SCENARIOS) == 10
-    assert len(BY_ID) == 10
-    assert sorted(s["rank"] for s in SCENARIOS) == list(range(1, 11))
+def test_catalogue_is_uniquely_ranked():
+    assert len(BY_ID) == len(SCENARIOS)
+    assert sorted(s["rank"] for s in SCENARIOS) == list(range(1, len(SCENARIOS) + 1))
+
+
+def test_every_injectable_fault_has_a_scenario():
+    used = {s["fault"] for s in SCENARIOS if s["fault"]}
+    assert set(FAULTS) - used == set()
 
 
 def test_every_scenario_is_complete_and_its_fault_exists():
     for s in SCENARIOS:
-        for key in ("title", "category", "stage", "outcome", "action", "customer_sees", "why", "without", "solves"):
+        for key in ("title", "category", "stage", "outcome", "action", "customer_sees", "why", "without", "with", "solves"):
             assert s[key], (s["id"], key)
         assert s["outcome"] in ("auto", "human")
         assert (s["outcome"] == "auto") == (s["action"] != "escalate"), s["id"]

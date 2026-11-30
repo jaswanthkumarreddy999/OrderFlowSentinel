@@ -388,10 +388,13 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .scn-title{font-family:var(--display);font-size:1.2rem;font-weight:700;margin:4px 0 8px;line-height:1.3}
 .scn-chips{display:flex;gap:6px;flex-wrap:wrap}
 .scn-chip{font-size:.66rem;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
-.scn-story{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.scn-story{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .scn-box{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:12px 13px}
 .scn-box p{font-size:.78rem;color:var(--text);line-height:1.55}
 .scn-box.bad{border-color:rgba(244,63,94,.3);background:linear-gradient(180deg,rgba(244,63,94,.06),var(--inset))}
+.scn-box.good{border-color:rgba(2,245,118,.35);background:linear-gradient(180deg,rgba(2,245,118,.07),var(--inset))}
+.scn-box.bad .scn-lbl{color:#FB7185}
+.scn-box.good .scn-lbl{color:var(--brand)}
 .scn-lbl{font-size:.62rem;font-weight:800;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
 .scn-solve li{color:var(--text)!important}
 .scn-run{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -780,7 +783,7 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
       <div class="page-head"><div>
         <div class="page-kicker">Operate · Show &amp; tell</div>
         <h1 class="page-title">Real-world scenarios</h1>
-        <div class="page-desc">Ten order problems customers really run into. Pick one, run it live, and watch Sentinel detect, explain and handle it step by step.</div>
+        <div class="page-desc">Real order problems customers run into, one for every fault Sentinel can simulate. Pick one, run it live, and watch Sentinel detect, explain and handle it step by step.</div>
       </div></div>
       <div class="scn-bar">
         <div class="scn-filter" id="scn-filter">
@@ -1788,6 +1791,7 @@ function renderScenarioDetail() {
       <div class="scn-box"><div class="scn-lbl">What the customer sees</div><p>${esc(s.customer_sees)}</p></div>
       <div class="scn-box"><div class="scn-lbl">Why it happens</div><p>${esc(s.why)}</p></div>
       <div class="scn-box bad"><div class="scn-lbl">Without Sentinel</div><p>${esc(s.without)}</p></div>
+      <div class="scn-box good"><div class="scn-lbl">With Sentinel</div><p>${esc(s.with)}</p></div>
     </div>
     <div>
       <div class="scn-lbl">How Sentinel solves it</div>
