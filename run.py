@@ -1,17 +1,33 @@
 """
 run.py — Single-command launcher for OrderFlow Sentinel.
-Starts all 9 services in one terminal using subprocess.
-Run: py run.py
-Stop: Ctrl+C
+
+    py run.py                 install anything missing, start everything, open the dashboard
+    py run.py --no-browser    same, without opening the browser
+
+Starts Sentinel, the simulated pipeline, the fault injector and the
+dashboard in one terminal. Stop with Ctrl+C.
 """
+import importlib.util
 import subprocess
 import sys
 import time
 import signal
 import os
 import threading
+import webbrowser
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+DASHBOARD_URL = "http://localhost:3000"
+REQUIRED = ["fastapi", "uvicorn", "httpx", "pydantic"]
+
+
+def ensure_dependencies():
+    """First run on a new machine: install the project's dependencies automatically."""
+    missing = [m for m in REQUIRED if importlib.util.find_spec(m) is None]
+    if not missing:
+        return
+    print(f"  Installing missing dependencies ({', '.join(missing)}) — first run only...")
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "-e", BASE])
 
 SERVICES = [
     ("Sentinel Core",    9000, "sentinel.api:app"),
@@ -98,6 +114,7 @@ def shutdown(sig, frame):
 if __name__ == "__main__":
     signal.signal(signal.SIGINT,  shutdown)
     signal.signal(signal.SIGTERM, shutdown)
+    ensure_dependencies()
 
     print()
     print("\033[94m" + "="*55 + RESET)
@@ -143,11 +160,14 @@ if __name__ == "__main__":
     if all_ok:
         print("\033[92m" + "="*55 + RESET)
         print("\033[92m   ALL SERVICES RUNNING\033[0m")
-        print("\033[92m   Dashboard → http://localhost:3000\033[0m")
+        print(f"\033[92m   Dashboard → {DASHBOARD_URL}\033[0m")
         print("\033[92m   Sentinel  → http://localhost:9000/docs\033[0m")
         print("\033[92m" + "="*55 + RESET)
     else:
         print("\033[93m   Some services still starting — check above\033[0m")
+
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(DASHBOARD_URL)
 
     print("\n   Press Ctrl+C to stop everything\n")
 
