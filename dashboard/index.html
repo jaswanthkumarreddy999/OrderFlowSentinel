@@ -914,8 +914,13 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 </div>
 
 <script>
-const SENTINEL = 'http://localhost:9000';
-const INJECTOR = 'http://localhost:8010';
+// Service addresses: same host as the page by default; override with
+// ?sentinel=…&injector=…&gateway=… in the URL (e.g. when Sentinel runs elsewhere).
+const _q = new URLSearchParams(location.search);
+const _host = location.hostname || 'localhost';
+const SENTINEL = _q.get('sentinel') || `http://${_host}:9000`;
+const INJECTOR = _q.get('injector') || `http://${_host}:8010`;
+const GATEWAY  = _q.get('gateway')  || `http://${_host}:8001`;
 
 
 // ── line icons (inline SVG, no external dependency) ─────────────────────────
@@ -974,6 +979,7 @@ const ft = ts => new Date(ts*1000).toLocaleTimeString();
 const fa = ts => { const s=Math.floor(Date.now()/1000-ts); return s<5?'just now':s<60?`${s}s ago`:`${Math.floor(s/60)}m ago`; };
 
 async function api(path){ try{ return await (await fetch(SENTINEL+path)).json(); }catch{ return null; } }
+async function injectorApi(path){ try{ return await (await fetch(INJECTOR+path)).json(); }catch{ return null; } }
 // Operator key for authenticated actions (approve / resolve / reject, reset, delete).
 // Remembered in this browser only; asked for again if the server rejects it.
 function operatorKey(forceAsk) {
@@ -1044,17 +1050,17 @@ async function placeOrder() {
   const payload = { customer_id:cust, product_id:prod, quantity:qty, address:addr };
   const t0 = Date.now();
 
-  // Always call through Sentinel proxy — single port, no CORS issues
+  // Orders enter through the API gateway, exactly like a real channel
   let result = null;
   try {
-    const resp = await fetch(`${SENTINEL}/proxy/order`, {
+    const resp = await fetch(`${GATEWAY}/order`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     result = await resp.json();
   } catch(e) {
-    result = { error: 'Could not reach Sentinel (port 9000). Are services running?' };
+    result = { error: 'Could not reach the API gateway (port 8001). Are services running?' };
   }
 
   const elapsed = ((Date.now()-t0)/1000).toFixed(2);
@@ -1273,8 +1279,7 @@ function buildFaultGrid() {
 }
 
 async function injectFault(id, title) {
-  // Route through Sentinel proxy to avoid CORS issues with port 8010
-  const r = await post(`${SENTINEL}/proxy/inject/${id}`);
+  const r = await post(`${INJECTOR}/inject/${id}`);
   if(!r || r.error) { alert('Fault Injector not reachable. Make sure port 8010 is running.'); return; }
   document.querySelectorAll('.fcard').forEach(c=>c.classList.remove('active'));
   $('fcard-'+id)?.classList.add('active');
@@ -1291,7 +1296,7 @@ async function injectFault(id, title) {
 }
 
 async function clearFaults() {
-  const r = await post(`${SENTINEL}/proxy/clear_all`);
+  const r = await post(`${INJECTOR}/clear_all`);
   if(!r) { alert('Fault Injector not reachable. Make sure port 8010 is running.'); return; }
   document.querySelectorAll('.fcard').forEach(c=>c.classList.remove('active'));
   const log = $('inj-log');
@@ -1721,9 +1726,9 @@ const SRC_NAME = {gemini:'Gemini', claude:'Claude', rules:'the rule engine'};
 const actName = a => (ACTION_ICONS[a] || a || '').replace(/^\S+\s/, '');
 
 async function loadScenarios() {
-  const d = await api('/scenarios');
+  const d = await injectorApi('/scenarios');
   if (!d) {
-    $('scn-list').innerHTML = '<div class="scn-err">Sentinel is not reachable on port 9000 — start it with <code>py run.py</code>.</div>';
+    $('scn-list').innerHTML = '<div class="scn-err">The fault injector is not reachable on port 8010 — start everything with <code>py run.py</code>.</div>';
     return;
   }
   SCN = d.scenarios;
@@ -1809,11 +1814,11 @@ function renderScenarioDetail() {
 async function runScenario(id) {
   let r, d = {};
   try {
-    r = await fetch(`${SENTINEL}/scenarios/${id}/run`, { method: 'POST' });
+    r = await fetch(`${INJECTOR}/scenarios/${id}/run`, { method: 'POST' });
     d = await r.json();
   } catch { r = null; }
   if (!r || !r.ok) {
-    $('scn-live').innerHTML = `<div class="scn-err">${esc((d && d.detail) || 'Could not start the scenario — is Sentinel running?')}</div>`;
+    $('scn-live').innerHTML = `<div class="scn-err">${esc((d && d.detail) || 'Could not start the scenario — is the fault injector (port 8010) running?')}</div>`;
     return;
   }
   scnRun = { sid: id, oid: d.order_id, order: d.order, started: Date.now() / 1000, active: true, data: null };
@@ -1834,7 +1839,7 @@ async function pollScenario() {
   clearTimeout(scnTimer);
   const run = scnRun;
   if (!run) return;
-  const d = await api(`/scenarios/runs/${encodeURIComponent(run.oid)}`);
+  const d = await injectorApi(`/scenarios/runs/${encodeURIComponent(run.oid)}`);
   if (d) run.data = d;
   const wasActive = run.active;
   if (runFinished(run) || Date.now() / 1000 - run.started > 90) run.active = false;

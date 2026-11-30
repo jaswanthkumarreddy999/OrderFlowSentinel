@@ -12,19 +12,25 @@ For each scenario it: resets Sentinel, injects a fault (persistent or flaky),
 sends a batch of orders, waits for Sentinel to finish resolving, then compares
 Sentinel's incidents with the failures the services really produced.
 
-Writes evaluation/results/eval_<timestamp>.json and evaluation/results/latest.md.
+Writes evaluation/results/eval_<timestamp>.json and a markdown report: latest.md for a
+full run (tracked in git), partial.md for --only / --quick runs (so a partial
+run never overwrites the full report).
 """
 
-import argparse, asyncio, json, os, sys, time
+import argparse
+import asyncio
+import json
+import os
+import sys
+import time
 from datetime import datetime
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from evaluation.scoring import score, FAILURE_TYPES
 from simulator.config import SERVICE_URLS, SENTINEL_URL, INJECTOR_URL
 
 OPERATOR_HEADERS = {"X-Operator-Key": os.environ.get("SENTINEL_OPERATOR_KEY", "operator-demo")}
-from evaluation.scoring import score, FAILURE_TYPES
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 
@@ -357,7 +363,8 @@ async def main():
     json_path = os.path.join(RESULTS_DIR, f"eval_{stamp}.json")
     with open(json_path, "w", encoding="utf8") as fh:
         json.dump({"meta": meta, "overall": overall, "scenarios": runs}, fh, indent=2)
-    md_path = os.path.join(RESULTS_DIR, "latest.md")
+    full_run = not args.only and not args.quick
+    md_path = os.path.join(RESULTS_DIR, "latest.md" if full_run else "partial.md")
     with open(md_path, "w", encoding="utf8") as fh:
         fh.write(render_markdown(overall, runs, meta))
     print(f"  Report : {md_path}")

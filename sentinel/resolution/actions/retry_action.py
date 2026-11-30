@@ -2,10 +2,11 @@
 # Retries the failed service call with exponential back-off.
 # Uses idempotency keys to prevent duplicate processing (e.g. double-charging).
 
-import asyncio, httpx
+import asyncio
+import httpx
 from typing import Optional, Tuple
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
-from simulator.config import SERVICE_URLS, idempotency_key
+from sentinel.config import SERVICE_URLS, idempotency_key
 
 # Endpoint Sentinel calls to retry each service
 URL_MAP = {

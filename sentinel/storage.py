@@ -10,7 +10,11 @@
 # In production this would be PostgreSQL (+ an event store); the interface stays
 # the same. Database file: data/sentinel.db (override with SENTINEL_DB).
 
-import json, os, sqlite3, threading, time
+import json
+import os
+import sqlite3
+import threading
+import time
 from pathlib import Path
 from typing import List, Optional
 

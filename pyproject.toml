@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orderflow-sentinel"
+version = "2.1.0"
+description = "Self-healing AI layer for order and API failure resolution (Jatayu Season 6, Team Power House)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.100",
+    "uvicorn>=0.23",
+    "httpx>=0.25",
+    "pydantic>=2.0",
+    "anthropic>=2.0",    # used only when ANTHROPIC_API_KEY is set; otherwise Gemini or the rules
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+# Three packages: the product, the simulated pipeline (demo/test environment)
+# and the evaluation harness. The dashboard is static files.
+[tool.setuptools.packages.find]
+include = ["sentinel*", "simulator*", "evaluation*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["node_modules"]
+
+[tool.ruff.lint]
+# pyflakes + syntax errors + import hygiene; formatting is left as written
+select = ["E4", "E7", "E9", "F"]

@@ -7,7 +7,7 @@ from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAct
 from sentinel.resolution.actions.retry_action import (
     call_with_backoff, get_idempotency_key
 )
-from simulator.config import SERVICE_URLS
+from sentinel.config import SERVICE_URLS
 
 # service → fallback endpoint
 FALLBACK_ROUTES = {

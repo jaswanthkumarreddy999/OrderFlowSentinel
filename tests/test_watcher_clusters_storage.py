@@ -1,6 +1,7 @@
 # tests/test_watcher_clusters_storage.py
-import sys, os, tempfile, importlib
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import os
+import tempfile
+import importlib
 
 from sentinel.telemetry.models import OrderEvent, FailureType
 from sentinel.detection.stage_watcher import StageWatcher, StageBaseline

@@ -35,7 +35,9 @@
 #   SENTINEL_LLM_TIMEOUT    seconds per request, default 12 (a slow answer must not
 #                           stall recovery — on timeout the next slot / the rules answer)
 
-import json, os, time
+import json
+import os
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -241,7 +243,7 @@ class ClaudeProvider(_Provider):
                 self._rejected.add(_fingerprint(key))
             raise LLMUnavailable(f"Claude key rejected ({type(e).__name__})") from e
         except anthropic.RateLimitError as e:
-            raise RateLimited(f"Claude rate limited", _retry_after(e.response.headers)) from e
+            raise RateLimited("Claude rate limited", _retry_after(e.response.headers)) from e
         except anthropic.APIError as e:
             raise LLMUnavailable(f"Claude: {type(e).__name__}: {e}") from e
         if response.stop_reason in ("refusal", "max_tokens"):

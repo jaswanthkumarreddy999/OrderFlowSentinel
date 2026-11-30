@@ -1,6 +1,4 @@
 # tests/test_scoring.py
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from evaluation.scoring import score, expected_action, first_attempt_truths
 

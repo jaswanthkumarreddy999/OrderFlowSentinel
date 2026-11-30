@@ -1,9 +1,7 @@
 # tests/test_recovery.py
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from sentinel.resolution.actions.retry_action import response_failed
-from sentinel.telemetry.models import DetectedFailure, FailureType
+from sentinel.telemetry.models import FailureType
 from sentinel.detection.failure_detector import FailureDetector
 from sentinel.telemetry.models import OrderEvent
 from simulator.services.common import FaultState

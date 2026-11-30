@@ -1,11 +1,11 @@
 # simulator/services/payment_service.py
 # Payment Service — charges customer and calls provisioning
 
-import asyncio, time, httpx
+import asyncio
+import time
+import httpx
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
     emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token

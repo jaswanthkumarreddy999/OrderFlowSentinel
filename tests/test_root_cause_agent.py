@@ -1,6 +1,4 @@
 # tests/test_root_cause_agent.py
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from sentinel.telemetry.models import DetectedFailure, FailureType, ResolutionAction
 from sentinel.analysis.root_cause_agent import RootCauseAgent

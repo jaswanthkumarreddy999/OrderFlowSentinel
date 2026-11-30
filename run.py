@@ -4,7 +4,12 @@ Starts all 9 services in one terminal using subprocess.
 Run: py run.py
 Stop: Ctrl+C
 """
-import subprocess, sys, time, signal, os, threading
+import subprocess
+import sys
+import time
+import signal
+import os
+import threading
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 

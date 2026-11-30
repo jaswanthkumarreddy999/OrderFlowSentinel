@@ -7,7 +7,7 @@ from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAct
 from sentinel.resolution.actions.retry_action import (
     URL_MAP, call_with_backoff, get_idempotency_key
 )
-from simulator.config import SERVICE_URLS
+from sentinel.config import SERVICE_URLS
 
 
 async def _fresh_token(service: str) -> str:

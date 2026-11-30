@@ -122,7 +122,7 @@ success rates per action type, enabling continuous improvement of the resolution
 
 ## Tech Stack
 
-- **Python 3.15** + **FastAPI** + **Uvicorn** — all 8 backend services
+- **Python 3.11+** + **FastAPI** + **Uvicorn** — Sentinel and the 8 simulated services (developed on 3.15, CI on 3.13)
 - **httpx** — async inter-service communication
 - **Pydantic v2** — data models and validation
 - **Pure HTML/CSS/JS** — zero-dependency dashboard
@@ -133,7 +133,10 @@ success rates per action type, enabling continuous improvement of the resolution
 ## Running the Project
 
 ```powershell
-# Single command — starts all 9 services in one terminal
+# One-time setup: installs the dependencies from pyproject.toml (+ pytest and ruff)
+py -m pip install -e ".[dev]"
+
+# Single command — starts Sentinel, the simulated pipeline, the fault injector and the dashboard
 py run.py
 
 # Open dashboard
@@ -236,12 +239,53 @@ Results go to `evaluation/results/latest.md` (+ JSON).
 All scenarios are faults we inject ourselves, one at a time, so the scores describe
 these scenarios, not production traffic.
 
-### Unit tests
+### Unit tests and lint
 
 ```powershell
-py -m pip install pytest
 py -m pytest -q
+py -m ruff check .
 ```
+
+GitHub Actions runs both on every push (`.github/workflows/ci.yml`). A full evaluation run
+writes `evaluation/results/latest.md`, which is kept in git; `--only` and `--quick` runs write
+`partial.md` instead, so they never replace the full report.
+
+---
+
+## Project Structure
+
+```
+OrderFlowSentinel/
+├── pyproject.toml            dependencies and tool settings (pytest, ruff)
+├── run.py                    one-command launcher for the whole stack
+├── Dockerfile, docker-compose.yml
+├── sentinel/                 THE PRODUCT — never imports simulator/ or evaluation/
+│   ├── config.py             service URLs, SLAs, operator key (env-overridable: OFS_URL_<SERVICE>)
+│   ├── api/                  FastAPI app + routes: telemetry, dashboard, operator
+│   ├── pipeline.py           detect → diagnose → policy → recover → record, stage-watcher loop
+│   ├── state.py              in-memory views (rebuilt from SQLite on start-up)
+│   ├── telemetry/            event models, per-order timelines
+│   ├── detection/            failure detector, stage watcher (learned baselines)
+│   ├── analysis/             LLM root-cause agent, rule knowledge base, clustering
+│   ├── resolution/           policy engine, resolution engine, actions/ (one file per action)
+│   ├── feedback/             outcome statistics
+│   ├── llm.py, llm_check.py  provider chain (Claude → Gemini → rules), pre-demo key check
+│   └── storage.py            SQLite incidents + append-only audit trail
+├── simulator/                DEMO / TEST ENVIRONMENT — the simulated order pipeline
+│   ├── services/             gateway, OMS, inventory (×2), payment, provisioning, notification
+│   ├── fault_injector.py     17 named faults (port 8010)
+│   ├── demo_api.py           live scenario walkthroughs, served by the fault injector
+│   ├── scenarios.py          the 18 business scenarios
+│   └── order_producer.py     optional background traffic: py -m simulator.order_producer
+├── dashboard/                static operator UI (no build step)
+├── evaluation/               evaluation harness, scored against ground truth
+├── tests/                    unit tests, including an architecture guard
+└── docs/                     architecture document, pitch deck, poster
+```
+
+Sentinel talks to the pipeline only over HTTP: services send telemetry to `POST /telemetry/event`,
+and recovery calls the services' own endpoints. Pointing it at a real pipeline means setting the
+`OFS_URL_<SERVICE>` variables — nothing in `simulator/` is needed.
 
 ---
 

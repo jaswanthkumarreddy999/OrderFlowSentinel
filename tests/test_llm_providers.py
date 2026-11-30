@@ -1,7 +1,6 @@
 # tests/test_llm_providers.py
 # Provider chain (Claude → Gemini → rules), with fake providers — no keys or network.
-import sys, os, asyncio
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import asyncio
 
 from sentinel import llm
 

@@ -1,9 +1,10 @@
 # simulator/order_producer.py
 # Continuously generates random orders and sends them to the API Gateway
 
-import asyncio, httpx, uuid, random, time
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import asyncio
+import httpx
+import random
+import time
 from simulator.config import SERVICE_URLS, ORDER_INTERVAL
 
 CUSTOMERS = ["CUST_001", "CUST_002", "CUST_003"]

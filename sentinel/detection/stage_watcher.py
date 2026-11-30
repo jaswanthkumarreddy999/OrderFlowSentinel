@@ -16,11 +16,12 @@
 # Baselines are learned online from healthy completions (exponentially
 # weighted mean and variance), so they adapt as normal behaviour drifts.
 
-import math, time
+import math
+import time
 from typing import Dict, List, Optional
 
 from sentinel.telemetry.models import DetectedFailure, FailureType, OrderEvent
-from simulator.config import SLA_THRESHOLDS
+from sentinel.config import SLA_THRESHOLDS
 
 PIPELINE = ["oms", "inventory", "payment", "provisioning", "notification"]
 

@@ -8,7 +8,10 @@
 # It is recorded by the service itself, independently of Sentinel's detection
 # logic, so detection precision/recall can be measured honestly.
 
-import contextvars, random, secrets, time
+import contextvars
+import random
+import secrets
+import time
 from typing import Optional
 import httpx
 from fastapi import APIRouter, Request

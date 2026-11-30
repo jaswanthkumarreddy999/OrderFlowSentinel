@@ -3,7 +3,7 @@
 
 from sentinel.telemetry.models import (
     DetectedFailure, RootCause, Resolution,
-    FailureType, ResolutionAction
+    ResolutionAction
 )
 from sentinel.resolution.actions import (
     retry_action, enrich_action, escalate_action, reroute_action, token_refresh_action,

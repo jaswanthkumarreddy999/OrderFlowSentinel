@@ -1,13 +1,13 @@
 # simulator/services/api_gateway.py
 # API Gateway — single entry point for all orders, routes to OMS
 
-import time, uuid, httpx
+import time
+import uuid
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.config import SERVICE_URLS
 from simulator.services.common import emit_event
 

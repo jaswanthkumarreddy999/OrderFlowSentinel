@@ -4,6 +4,10 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
 
 # Node (no JS build is used; guard against accidental installs)
 node_modules/
@@ -11,7 +15,9 @@ node_modules/
 # Local / generated
 .env
 *.log
-evaluation/results/
+# Evaluation runs: keep only the latest full-run report in git
+evaluation/results/*
+!evaluation/results/latest.md
 data/*.db
 data/*.db-*
 

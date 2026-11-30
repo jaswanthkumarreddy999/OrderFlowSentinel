@@ -1,4 +1,4 @@
-# sentinel/scenarios.py
+# simulator/scenarios.py
 # Real-world order-flow problems, packaged as live walkthroughs for the
 # dashboard's Scenarios tab. Each one names the fault to inject (or the order
 # data that triggers it naturally), what the customer would experience, and

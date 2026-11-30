@@ -4,12 +4,12 @@
 # If the API call fails, falls back to a local cache.
 # After one enrichment attempt, never retries — escalates if still rejected.
 
-import httpx, re
+import httpx
+import re
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
-from simulator.config import SERVICE_URLS
+from sentinel.config import SERVICE_URLS
 from sentinel.resolution.actions.retry_action import response_failed
 from sentinel.resolution.address_llm import parse_address
-from sentinel import llm
 
 # ── Local fallback cache (used only if India Post API is unreachable) ─────────
 _LOCAL_PINCODE = {

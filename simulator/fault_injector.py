@@ -6,12 +6,12 @@ import httpx
 from typing import Optional
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from simulator.config import SERVICE_URLS, FAULTABLE_SERVICES
+from simulator.demo_api import router as demo_router
 
 app = FastAPI(title="Fault Injector")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(demo_router)   # live scenario walkthroughs for the dashboard
 
 # All injectable fault scenarios
 SCENARIOS = {

@@ -1,8 +1,6 @@
 # tests/test_idempotency.py
 # The payment service must charge once per Idempotency-Key, and Sentinel's
 # retries must carry the same key the pipeline used on the original call.
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 import pytest
 from fastapi.testclient import TestClient

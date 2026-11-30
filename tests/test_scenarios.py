@@ -2,13 +2,11 @@
 # The real-world scenarios: the catalogue is consistent, Sentinel's rules and
 # policies handle each new problem the intended way, and the simulator
 # produces the new faults.
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 import pytest
 from fastapi.testclient import TestClient
 
-from sentinel.scenarios import SCENARIOS, BY_ID
+from simulator.scenarios import SCENARIOS, BY_ID
 from sentinel.analysis.root_cause_agent import root_cause_agent
 from sentinel.resolution.policy_engine import policy_engine
 from sentinel.telemetry.models import DetectedFailure, FailureType, ResolutionAction

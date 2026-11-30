@@ -1,7 +1,6 @@
 # tests/test_llm_agent.py
 # Claude paths, tested with a stubbed API — no key or network needed.
-import sys, os, asyncio
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import asyncio
 
 from sentinel import llm
 from sentinel.analysis import llm_root_cause
@@ -71,7 +70,7 @@ def test_falls_back_to_rules_when_disabled():
 
 
 def test_falls_back_to_rules_on_api_error():
-    with StubLLM(error="RateLimitError") as stub:
+    with StubLLM(error="RateLimitError"):
         rc = run(llm_root_cause.analyse(failure(), EVENTS))
     assert rc.source == "rules"
     assert "RateLimitError" in rc.fallback_reason

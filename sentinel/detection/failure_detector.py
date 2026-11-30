@@ -1,10 +1,9 @@
 # sentinel/detection/failure_detector.py
 # Classifies each incoming event into a failure type
 
-import time
 from typing import Optional
 from sentinel.telemetry.models import OrderEvent, DetectedFailure, FailureType
-from simulator.config import SLA_THRESHOLDS
+from sentinel.config import SLA_THRESHOLDS
 
 
 class FailureDetector:

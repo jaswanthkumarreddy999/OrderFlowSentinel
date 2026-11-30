@@ -1,7 +1,7 @@
 # tests/test_llm_keys.py
 # Gemini key/model rotation and live key changes — fake HTTP layer, no network.
-import sys, os, asyncio
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import os
+import asyncio
 
 from sentinel import llm
 

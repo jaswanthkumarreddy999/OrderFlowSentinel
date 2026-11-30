@@ -10,8 +10,9 @@
 #   4. The policy engine still decides whether any action may run automatically.
 #   5. Any API problem → the rule-based knowledge base answers instead.
 
-import re, time
-from typing import List, Optional
+import re
+import time
+from typing import List
 
 from sentinel import llm
 from sentinel.telemetry.models import DetectedFailure, OrderEvent, RootCause, ResolutionAction

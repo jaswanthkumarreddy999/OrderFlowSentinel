@@ -7,7 +7,8 @@
 # and occur close together are grouped into one incident, with its blast
 # radius (orders affected), duration, and whether it is still active.
 
-import re, time
+import re
+import time
 from typing import List
 
 ACTIVE_WINDOW_S = 90      # an incident is "active" if it failed within this window

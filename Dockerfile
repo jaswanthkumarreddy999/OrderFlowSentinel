@@ -7,14 +7,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONIOENCODING=utf-8
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY run.py ./
+COPY pyproject.toml README.md run.py ./
 COPY sentinel ./sentinel
 COPY simulator ./simulator
 COPY evaluation ./evaluation
 COPY dashboard ./dashboard
+# Dependencies come from pyproject.toml (the single source of truth)
+RUN pip install --no-cache-dir .
 
 # Incidents + audit trail (SQLite) live here — mount a volume to keep them
 RUN mkdir -p /app/data

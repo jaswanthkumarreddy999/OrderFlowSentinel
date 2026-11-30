@@ -4,8 +4,6 @@
 import time
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from simulator.services.common import emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests
 
 SERVICE = "notification"
