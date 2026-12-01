@@ -335,6 +335,8 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
         street = ", ".join(x for x in (parsed["street"], parsed["locality"])
                            if x and x != parsed["town"]) or rule_street
         who = {"claude": "Claude", "gemini": "Gemini"}.get(parsed.get("_provider"), "LLM")
+        if parsed.get("_replayed"):
+            who += " (saved answer — live LLM unavailable)"
         parser_note = (f"Parsed by {who} ({parsed.get('_model', '?')}): town '{parsed['town'] or '—'}', "
                        f"district '{parsed['district'] or '—'}', state '{parsed['state'] or '—'}' "
                        f"— confidence {parsed['confidence']:.0%}")

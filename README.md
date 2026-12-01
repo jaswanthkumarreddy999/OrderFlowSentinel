@@ -208,6 +208,12 @@ Free-tier daily quotas reset at midnight Pacific (1:30 PM IST); live usage is at
 https://aistudio.google.com/rate-limit. Avoid running the full evaluation (≈65 LLM calls)
 shortly before presenting.
 
+**If the quota runs out mid-demo**, the scenarios still show the LLM's diagnosis: every LLM
+answer is saved to `data/llm_memory.json`, and when no provider can answer, the saved answer
+for the same failure is replayed (marked `Gemini · saved` on the dashboard) before falling
+back to the rule engine. All 18 scenarios are already saved; run each scenario once with a
+working key to refresh them. See what is saved with `py -m sentinel.llm_memory`.
+
 The dashboard header shows which engine is diagnosing (`Diagnosis: Gemini · …`).
 LLMs only *recommend* — the policy engine still decides what runs automatically.
 Answers are schema-validated, low-confidence ones are escalated, and a rate-limited

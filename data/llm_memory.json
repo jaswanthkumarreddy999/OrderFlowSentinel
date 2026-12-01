@@ -1,0 +1,232 @@
+{
+  "address": {
+    "12 mg road, mumbai 400001": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097920,
+      "confidence": 1.0,
+      "district": "Mumbai",
+      "is_address": true,
+      "locality": "",
+      "notes": "Standard address format.",
+      "pincode_in_text": "400001",
+      "state": "Maharashtra",
+      "street": "12 MG Road",
+      "town": "Mumbai"
+    },
+    "9 temple road, tirupati, 110001": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097830,
+      "confidence": 0.9,
+      "district": "Chittoor",
+      "is_address": true,
+      "locality": "",
+      "notes": "Pincode appears to be mismatched with the city, but address is clearly valid.",
+      "pincode_in_text": "110001",
+      "state": "Andhra Pradesh",
+      "street": "9 Temple Road",
+      "town": "Tirupati"
+    }
+  },
+  "diagnosis": {
+    "api_error | inventory | 429 | too many requests — rate limit exceeded": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097854,
+      "cause": "Rate limit exceeded due to too many requests sent to the inventory service in a short window.",
+      "confidence": 1.0,
+      "evidence": "Timeline shows inventory service returned a 429 Too Many Requests status at 0.05s.",
+      "failing_hop": "inventory",
+      "reasoning": "The inventory service explicitly rejected the request with a 429 rate limit error, which requires rerouting traffic to a fallback instance.",
+      "suggested_action": "reroute"
+    },
+    "api_error | inventory | 503 | service unavailable — inventory db overloaded": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097898,
+      "cause": "Inventory database is temporarily overloaded, resulting in a 503 Service Unavailable error.",
+      "confidence": 0.95,
+      "evidence": "The inventory service logged an api_error with status=503 and message 'Service Unavailable — inventory DB overloaded' immediately after stage_started.",
+      "failing_hop": "inventory",
+      "reasoning": "A 503 Service Unavailable error is a transient failure indicating temporary overload. Retrying with idempotency is safe and standard practice.",
+      "suggested_action": "retry"
+    },
+    "api_error | notification | 500 | notification service crash": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097859,
+      "cause": "The notification service encountered an internal server error while attempting to send order confirmation.",
+      "confidence": 0.95,
+      "evidence": "Timeline shows a 500 error with message 'Notification service crash' at 0.61s in the notification service.",
+      "failing_hop": "notification",
+      "reasoning": "A 500 error in the notification service is a transient failure; retrying is safe as it will attempt to deliver the notification again.",
+      "suggested_action": "retry"
+    },
+    "api_error | oms | 500 | internal server error — db connection lost": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097908,
+      "cause": "Database connection lost during order processing in the OMS service.",
+      "confidence": 0.95,
+      "evidence": "The timeline shows an api_error with status 500 and message 'Internal Server Error — DB connection lost' at the oms hop.",
+      "failing_hop": "oms",
+      "reasoning": "A database connection drop is a transient 500-level error that is safe to retry assuming proper connection pooling and idempotency mechanisms are in place.",
+      "suggested_action": "retry"
+    },
+    "api_error | payment | 401 | unauthorized — service access token expired": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097914,
+      "cause": "The service access token for the payment service has expired, resulting in a 401 Unauthorized error.",
+      "confidence": 1.0,
+      "evidence": "The payment service explicitly returned a 401 status code with the message 'Unauthorized — service access token expired' at 0.08s.",
+      "failing_hop": "payment",
+      "reasoning": "A 401 error due to an expired token requires a token refresh to re-authenticate the service and allow subsequent requests to succeed.",
+      "suggested_action": "token_refresh"
+    },
+    "api_error | payment | 500 | internal server error — payment processor crash": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097893,
+      "cause": "The payment service experienced an internal server error due to a processor crash.",
+      "confidence": 0.95,
+      "evidence": "The timeline shows a payment stage error at 0.08s with status 500 and message 'Internal Server Error — payment processor crash'.",
+      "failing_hop": "payment",
+      "reasoning": "A 500 internal server error on the payment service is a transient failure, and retries are safe because payment requests utilize idempotency keys.",
+      "suggested_action": "retry"
+    },
+    "api_error | payment | 504 | gateway timeout — payment provider unreachable": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097843,
+      "cause": "Gateway timeout when communicating with the external payment provider.",
+      "confidence": 0.95,
+      "evidence": "The payment service recorded a 504 api_error indicating the payment provider was unreachable 0.07s after stage start.",
+      "failing_hop": "payment",
+      "reasoning": "A 504 gateway timeout is a transient upstream error. Safe to retry as requests carry idempotency keys.",
+      "suggested_action": "retry"
+    },
+    "api_error | payment | 504 | gateway timeout — payment response lost after charge": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097849,
+      "cause": "Gateway timeout occurred while waiting for a response from the payment gateway after the charge was initiated.",
+      "confidence": 0.95,
+      "evidence": "The payment service recorded an api_error with status 504 and the message 'Gateway Timeout — payment response lost after charge' at 0.08s.",
+      "failing_hop": "payment",
+      "reasoning": "The payment service experienced a 504 gateway timeout, which is a transient error. Since idempotency keys are used, retrying is safe and will replay the result if the charge already went through.",
+      "suggested_action": "retry"
+    },
+    "api_error | provisioning | 504 | gateway timeout — provisioning gateway unreachable": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097904,
+      "cause": "The provisioning service encountered a gateway timeout (504) while attempting to reach the downstream provisioning gateway.",
+      "confidence": 0.95,
+      "evidence": "The timeline shows a provisioning stage_started at 0.09s followed immediately by a 504 Gateway Timeout error at 0.10s.",
+      "failing_hop": "provisioning",
+      "reasoning": "A 504 gateway timeout is a transient error. Retrying is safe as downstream services handle idempotency.",
+      "suggested_action": "retry"
+    },
+    "delay | oms | None | sla breach: oms still processing after #s (limit #s) — detected while in flight": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097929,
+      "cause": "Processing delay beyond SLA threshold where the oms stage exceeded the 5-second limit.",
+      "confidence": 0.9,
+      "evidence": "The order event timeline shows the oms stage started at 0.02s and was still processing when detected as an SLA breach at 5.2s.",
+      "failing_hop": "oms",
+      "reasoning": "Since this is an SLA breach indicating an internal processing delay without a clear transient error, human escalation is appropriate to investigate the internal bottleneck.",
+      "suggested_action": "escalate"
+    },
+    "delay | payment | None | sla breach: payment still processing after #s (limit #s) — detected while in flight": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097946,
+      "cause": "Payment processing exceeded the 8-second SLA limit.",
+      "confidence": 0.85,
+      "evidence": "Payment stage started at 0.06s and breached the 8s SLA limit while in flight.",
+      "failing_hop": "payment",
+      "reasoning": "The payment is taking longer than expected but has not definitively failed. A safe retry with the idempotency key will query the payment gateway status without double-charging.",
+      "suggested_action": "retry"
+    },
+    "delay | provisioning | None | sla breach: provisioning still processing after #s (limit #s) — detected while in flight": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097882,
+      "cause": "Provisioning stage exceeded the 8-second SLA threshold, taking longer than expected.",
+      "confidence": 0.85,
+      "evidence": "Timeline shows provisioning stage started at 0.08s and the failure detected an SLA breach at 8.2s with the stage still in flight.",
+      "failing_hop": "provisioning",
+      "reasoning": "SLA breaches in provisioning require human intervention or escalation according to the policy engine when operations exceed time windows.",
+      "suggested_action": "escalate"
+    },
+    "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097833,
+      "cause": "The requested item PROD_002 is out of stock at the primary Mumbai warehouse.",
+      "confidence": 0.95,
+      "evidence": "Inventory service rejected the order at 0.05s with message stating out of stock for PROD_002 at Mumbai warehouse.",
+      "failing_hop": "inventory",
+      "reasoning": "Since nothing has been charged yet and the item is unavailable at the primary location, checking alternate warehouses for stock is the correct next step.",
+      "suggested_action": "alternate_source"
+    },
+    "rejection | oms | None | duplicate order detected": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097869,
+      "cause": "Duplicate order submission detected by the order management system.",
+      "confidence": 1.0,
+      "evidence": "Timeline shows the oms received the order at 0.02s and immediately rejected it at 0.05s with the message 'Duplicate order detected'.",
+      "failing_hop": "oms",
+      "reasoning": "Duplicate orders require human review or policy intervention to verify if the customer intended to place two separate orders or if it was an accidental double submission.",
+      "suggested_action": "escalate"
+    },
+    "rejection | payment | None | credit limit exceeded: order total # limit #": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097864,
+      "cause": "Credit limit exceeded: order total $149.99, limit $100.00",
+      "confidence": 1.0,
+      "evidence": "Payment service explicitly rejected the order at 0.07s stating the customer's credit limit was exceeded.",
+      "failing_hop": "payment",
+      "reasoning": "Financial limit rejections require human or credit department intervention, aligning with the escalation policy for credit issues.",
+      "suggested_action": "escalate"
+    },
+    "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097919,
+      "cause": "The shipping address format was rejected by the provisioning service.",
+      "confidence": 1.0,
+      "evidence": "Provisioning service recorded an order_rejected event with the message 'Address validation failed: '12 MG Road, Mumbai 400001' — unrecognised format'.",
+      "failing_hop": "provisioning",
+      "reasoning": "The address data is malformed according to the provisioning service requirements and needs to be corrected before resubmitting.",
+      "suggested_action": "enrich_resubmit"
+    },
+    "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to new delhi gpo# but address mentions '…'# address: '…'": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097828,
+      "cause": "Address validation failed due to a pincode mismatch where pincode '110001' does not match the city 'tirupati' in the shipping address.",
+      "confidence": 1.0,
+      "evidence": "Provisioning service rejected the order with the message stating pincode '110001' belongs to New Delhi GPO but the address mentions Tirupati.",
+      "failing_hop": "provisioning",
+      "reasoning": "The shipping address data is malformed or mismatched, which is a fixable data problem requiring correction before resubmission.",
+      "suggested_action": "enrich_resubmit"
+    },
+    "rejection | provisioning | None | no field engineer available for the booked installation slot (today# #-# pm) in this area": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796097838,
+      "cause": "No field engineer is available for the requested installation time slot in the specified area.",
+      "confidence": 1.0,
+      "evidence": "Provisioning service rejected the order with the explicit message 'No field engineer available for the booked installation slot (today, 2-4 PM) in this area' at 0.09s.",
+      "failing_hop": "provisioning",
+      "reasoning": "The booked time slot lacks available engineering capacity, so the installation must be rescheduled to the earliest available slot and the customer notified.",
+      "suggested_action": "reschedule"
+    }
+  }
+}

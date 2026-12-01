@@ -74,6 +74,7 @@ class RootCause(BaseModel):
     reasoning:   Optional[str] = None                  # LLM's short explanation
     rule_action: Optional[ResolutionAction] = None     # what the rules suggested, for comparison
     fallback_reason: Optional[str] = None              # why the LLM wasn't used, if it wasn't
+    replayed:    bool = False                          # a saved LLM answer, replayed (no live LLM)
 
 
 class Resolution(BaseModel):

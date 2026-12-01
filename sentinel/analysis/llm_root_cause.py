@@ -8,13 +8,15 @@
 #   2. Validation — unknown services/actions are rejected → rule fallback.
 #   3. Low confidence (< 0.5) is downgraded to "escalate" (don't guess).
 #   4. The policy engine still decides whether any action may run automatically.
-#   5. Any API problem → the rule-based knowledge base answers instead.
+#   5. Any API problem → a saved answer for the same failure signature is
+#      replayed (sentinel/llm_memory.py); with none saved, the rule-based
+#      knowledge base answers instead.
 
 import re
 import time
 from typing import List
 
-from sentinel import llm
+from sentinel import llm, llm_memory
 from sentinel.telemetry.models import DetectedFailure, OrderEvent, RootCause, ResolutionAction
 from sentinel.analysis.root_cause_agent import root_cause_agent as rule_agent
 
@@ -76,6 +78,11 @@ def _signature(f: DetectedFailure) -> tuple:
     return (f.failure_type.value, f.service, f.error_code, msg[:160])
 
 
+def signature_key(f: DetectedFailure) -> str:
+    """The failure signature as a string — the key for saved LLM answers."""
+    return " | ".join(str(x) for x in _signature(f))
+
+
 def _timeline(events: List[OrderEvent], limit: int = 25) -> str:
     if not events:
         return "(no events recorded)"
@@ -115,10 +122,10 @@ def _from_rules(rules: RootCause, why: str) -> RootCause:
 
 
 async def analyse(failure: DetectedFailure, events: List[OrderEvent]) -> RootCause:
-    """Diagnose with Claude; fall back to the rule knowledge base on any problem."""
+    """Diagnose with an LLM; replay a saved answer or fall back to the rules on any problem."""
     rules = rule_agent.analyse(failure)
     if not llm.enabled():
-        return _from_rules(rules, llm.unavailable_reason())
+        return _replay_or_rules(failure, rules, llm.unavailable_reason())
 
     sig = _signature(failure)
     hit = _cache.get(sig)
@@ -128,12 +135,27 @@ async def analyse(failure: DetectedFailure, events: List[OrderEvent]) -> RootCau
     try:
         data = await llm.structured(SYSTEM_PROMPT, _prompt(failure, events, rules), SCHEMA)
     except llm.LLMUnavailable as e:
-        return _from_rules(rules, str(e))
+        return _replay_or_rules(failure, rules, str(e))
 
     rc = validate(failure, data, rules)
     if rc.source != "rules":
         _cache[sig] = (time.time(), rc)
+        llm_memory.remember("diagnosis", signature_key(failure),
+                            {k: v for k, v in data.items() if k in SCHEMA["properties"]
+                             or k in ("_provider", "_model")})
     return rc
+
+
+def _replay_or_rules(failure: DetectedFailure, rules: RootCause, why: str) -> RootCause:
+    """No live LLM: replay the saved LLM answer for this failure signature, else use the rules."""
+    saved = llm_memory.recall("diagnosis", signature_key(failure))
+    if saved:
+        rc = validate(failure, saved, rules)
+        if rc.source != "rules":
+            return rc.model_copy(update={"replayed": True,
+                                         "fallback_reason": f"Live LLM unavailable ({why}) — "
+                                                            f"replayed the saved {rc.source} answer"})
+    return _from_rules(rules, why)
 
 
 def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCause:

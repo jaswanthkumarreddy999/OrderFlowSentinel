@@ -129,3 +129,38 @@ def test_ambiguous_address_is_not_auto_corrected():
                                                 service="provisioning", error_code=None),
                                         {"order_id": "ORD-1", "address": "5 Main Rd Rampur"}))
     assert res.result == "low_confidence — escalated"
+
+
+def test_replays_saved_answer_when_llm_runs_out():
+    with StubLLM(GOOD):
+        run(llm_root_cause.analyse(failure(), EVENTS))          # live answer → saved
+    with StubLLM(error="RateLimitError: quota exhausted"):
+        rc = run(llm_root_cause.analyse(failure(order_id="ORD-2"), EVENTS))
+    assert rc.source == "claude" and rc.replayed
+    assert rc.order_id == "ORD-2"
+    assert rc.suggested_action == ResolutionAction.RETRY
+    assert "quota exhausted" in rc.fallback_reason
+    with StubLLM(GOOD, enabled=False) as stub:                  # no provider at all
+        rc = run(llm_root_cause.analyse(failure(order_id="ORD-3"), EVENTS))
+    assert stub.calls == 0 and rc.replayed and rc.source == "claude"
+
+
+def test_saved_answers_survive_a_restart():
+    from sentinel import llm_memory
+    with StubLLM(GOOD):
+        run(llm_root_cause.analyse(failure(), EVENTS))
+    llm_memory._data = None                                     # as if the app restarted
+    with StubLLM(error="RateLimitError"):
+        rc = run(llm_root_cause.analyse(failure(), EVENTS))
+    assert rc.replayed
+
+
+def test_replayed_address_parse():
+    parsed = {"is_address": True, "street": "9 Temple Road", "locality": "", "town": "Tirupati",
+              "district": "Tirupati", "state": "Andhra Pradesh", "pincode_in_text": "110001",
+              "confidence": 0.95, "notes": "", "_provider": "gemini"}
+    with StubLLM(parsed):
+        run(address_llm.parse_address("9 Temple Road, Tirupati, 110001"))
+    with StubLLM(error="RateLimitError"):
+        out = run(address_llm.parse_address("9 Temple Road, Tirupati, 110001"))
+    assert out["town"] == "Tirupati" and out["_replayed"]

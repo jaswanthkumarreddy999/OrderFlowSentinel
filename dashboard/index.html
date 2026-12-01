@@ -1345,7 +1345,9 @@ function rcCard(rc) {
   const byLLM = rc.source && rc.source !== 'rules';
   const who = {claude:'Claude', gemini:'Gemini'}[rc.source] || 'LLM';
   const badge = byLLM
-    ? `<span class="src claude" title="Diagnosed by ${who} from the order's event timeline">${who}</span>`
+    ? (rc.replayed
+        ? `<span class="src claude" title="${esc(rc.fallback_reason || 'Saved answer replayed')}">${who} · saved</span>`
+        : `<span class="src claude" title="Diagnosed by ${who} from the order's event timeline">${who}</span>`)
     : `<span class="src rules" title="${esc(rc.fallback_reason || 'Rule-based knowledge base')}">Rules</span>`;
   let cmp = '';
   if (byLLM && rc.rule_action) {
@@ -1901,7 +1903,7 @@ function liveView(s, run) {
     : { st: over ? 'skip' : (ev.length ? 'act' : 'wait'), h: 'Problem detected',
         b: over ? 'No failure happened on this run.' : 'Watching every event for this order…' });
   steps.push(rc
-    ? { st: 'done', h: `Diagnosed by ${SRC_NAME[rc.source] || rc.source}`,
+    ? { st: 'done', h: `Diagnosed by ${SRC_NAME[rc.source] || rc.source}${rc.replayed ? ' (saved answer)' : ''}`,
         b: `${esc(rc.cause)}<br><span class="scn-dim">${Math.round(rc.confidence * 100)}% confident · recommends <b>${esc(actName(rc.suggested_action))}</b></span>` }
     : { st: f ? 'act' : 'wait', h: 'Diagnosis', b: f ? 'Reading the order\'s timeline to find the cause…' : '—' });
   steps.push(pol

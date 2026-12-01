@@ -5,7 +5,7 @@
 # the pincode — the model never supplies the final pincode itself.
 
 from typing import Optional
-from sentinel import llm
+from sentinel import llm, llm_memory
 
 SYSTEM_PROMPT = """You are an Indian postal address expert inside an order-fulfilment system. \
 Parse the address you are given into its parts, the way an experienced postal clerk would read it: \
@@ -41,8 +41,9 @@ _cache: dict = {}
 
 async def parse_address(address: str) -> Optional[dict]:
     """
-    Returns the parsed address dict, or None if Claude is unavailable
-    (caller then uses the rule-based parser).
+    Returns the parsed address dict. With no live LLM, a saved answer for the
+    same address is replayed; with none saved, returns None (caller then uses
+    the rule-based parser).
     """
     key = address.strip().lower()
     if key in _cache:
@@ -50,7 +51,7 @@ async def parse_address(address: str) -> Optional[dict]:
     try:
         data = await llm.structured(SYSTEM_PROMPT, f"Address: {address}", SCHEMA, max_tokens=2000)
     except llm.LLMUnavailable:
-        return None
+        return llm_memory.recall("address", key)
     try:
         data["confidence"] = max(0.0, min(1.0, float(data.get("confidence", 0))))
     except (TypeError, ValueError):
@@ -58,4 +59,5 @@ async def parse_address(address: str) -> Optional[dict]:
     for k in ("street", "locality", "town", "district", "state", "pincode_in_text", "notes"):
         data[k] = str(data.get(k) or "").strip()
     _cache[key] = data
+    llm_memory.remember("address", key, data)
     return data
