@@ -17,12 +17,12 @@
     "9 temple road, tirupati, 110001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097830,
+      "_saved_at": 1796098270,
       "confidence": 0.9,
       "district": "Chittoor",
       "is_address": true,
       "locality": "",
-      "notes": "Pincode appears to be mismatched with the city, but address is clearly valid.",
+      "notes": "Pincode does not match Tirupati region, kept as provided",
       "pincode_in_text": "110001",
       "state": "Andhra Pradesh",
       "street": "9 Temple Road",
@@ -165,12 +165,12 @@
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097833,
-      "cause": "The requested item PROD_002 is out of stock at the primary Mumbai warehouse.",
-      "confidence": 0.95,
-      "evidence": "Inventory service rejected the order at 0.05s with message stating out of stock for PROD_002 at Mumbai warehouse.",
+      "_saved_at": 1796098281,
+      "cause": "Item PROD_002 is out of stock at the primary Mumbai warehouse.",
+      "confidence": 1.0,
+      "evidence": "The inventory service explicitly rejected the order because available stock for PROD_002 at the Mumbai warehouse is 0 against a requested quantity of 1.",
       "failing_hop": "inventory",
-      "reasoning": "Since nothing has been charged yet and the item is unavailable at the primary location, checking alternate warehouses for stock is the correct next step.",
+      "reasoning": "Since the item is unavailable at the primary warehouse but nothing has been charged yet, the system should attempt to reserve the item at an alternative warehouse location.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
@@ -209,12 +209,12 @@
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to new delhi gpo# but address mentions '…'# address: '…'": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097828,
-      "cause": "Address validation failed due to a pincode mismatch where pincode '110001' does not match the city 'tirupati' in the shipping address.",
-      "confidence": 1.0,
-      "evidence": "Provisioning service rejected the order with the message stating pincode '110001' belongs to New Delhi GPO but the address mentions Tirupati.",
+      "_saved_at": 1796098269,
+      "cause": "The shipping address contains a mismatched pincode and city combination, causing the provisioning stage to reject the order.",
+      "confidence": 0.95,
+      "evidence": "The timeline shows an order_rejected event from the provisioning service with the message detailing a pincode mismatch between New Delhi GPO and Tirupati.",
       "failing_hop": "provisioning",
-      "reasoning": "The shipping address data is malformed or mismatched, which is a fixable data problem requiring correction before resubmission.",
+      "reasoning": "The error is caused by fixable incorrect data in the order address. Correcting the pincode or city and resubmitting will allow the provisioning phase to succeed.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | no field engineer available for the booked installation slot (today# #-# pm) in this area": {

@@ -2,6 +2,16 @@
 ### Intelligent Order-Flow Reliability and Safe Recovery
 **Team Power House — Jatayu Season 6**
 
+[![CI](https://github.com/jaswanthkumarreddy999/OrderFlowSentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/jaswanthkumarreddy999/OrderFlowSentinel/actions/workflows/ci.yml)
+
+| Stage 2 deliverable | Where |
+|---|---|
+| Architecture document | [docs/OrderFlow_Sentinel_Architecture_Document.docx](docs/OrderFlow_Sentinel_Architecture_Document.docx) |
+| Pitch deck (20 min) | [docs/OrderFlow_Sentinel_Stage2_Pitch.pptx](docs/OrderFlow_Sentinel_Stage2_Pitch.pptx) |
+| Working POC | `py run.py`, then http://localhost:3000 → *Scenarios* tab ([Running the Project](#running-the-project)) |
+| Documented code | [Project Structure](#project-structure); every module starts with a header comment; API reference at http://localhost:9000/docs while running |
+| Measured results | [evaluation/results/latest.md](evaluation/results/latest.md) |
+
 ---
 
 ## Market Opportunity
@@ -83,7 +93,8 @@ charged more than once straight from the payment ledger (`GET :8004/ledger`).
 
 ### USP 04 — Feedback Loop
 Every resolution outcome (success or failure) is recorded. The feedback store tracks
-success rates per action type, enabling continuous improvement of the resolution engine.
+success rates per action type and shows them on the dashboard. Today it records and reports;
+feeding those outcomes back into the choice of action is the first Stage 3 item.
 
 ---
 
@@ -107,9 +118,10 @@ success rates per action type, enabling continuous improvement of the resolution
   ├─ Telemetry Collector   → stores all events keyed by order_id
   ├─ Failure Detector      → classifies: api_error | delay | rejection
   ├─ Stage Watcher         → stuck / slow stages caught while still running
-  ├─ Root-Cause Agent      → Claude → Gemini → knowledge base → cause + evidence + confidence
+  ├─ Root-Cause Agent      → Claude → Gemini → saved answer → rules → cause + evidence + confidence
   ├─ Policy Engine         → checks compliance before every action
-  ├─ Resolution Engine     → retry | reroute | enrich+resubmit | escalate
+  ├─ Resolution Engine     → retry | reroute | token refresh | enrich+resubmit |
+  │                           other warehouse | reschedule | escalate
   ├─ Feedback Store        → records outcomes, tracks success rates
   └─ Storage               → incidents + append-only audit trail (SQLite)
 [Dashboard (3000)]
@@ -178,10 +190,11 @@ into the image.
 ## AI Layer — LLM Providers (optional)
 
 Root-cause diagnosis and messy-address parsing use an LLM when one is configured,
-trying providers in order and falling back to the rule engine if none can answer:
+trying providers in order. If none can answer, a saved answer for the same failure is
+replayed; with none saved, the rule engine answers:
 
 ```
-Claude (Anthropic)  →  Gemini (Google AI Studio)  →  rule-based knowledge base
+Claude (Anthropic)  →  Gemini (Google AI Studio)  →  saved LLM answer  →  rule-based knowledge base
 ```
 
 Save a key once as a Windows user variable (never in code or chat), then start as usual:
@@ -276,6 +289,7 @@ OrderFlowSentinel/
 │   ├── resolution/           policy engine, resolution engine, actions/ (one file per action)
 │   ├── feedback/             outcome statistics
 │   ├── llm.py, llm_check.py  provider chain (Claude → Gemini → rules), pre-demo key check
+│   ├── llm_memory.py         saved LLM answers, replayed when no provider can answer
 │   └── storage.py            SQLite incidents + append-only audit trail
 ├── simulator/                DEMO / TEST ENVIRONMENT — the simulated order pipeline
 │   ├── services/             gateway, OMS, inventory (×2), payment, provisioning, notification
@@ -285,8 +299,9 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    unit tests, including an architecture guard
-└── docs/                     architecture document, pitch deck, poster
+├── tests/                    88 unit tests, including an architecture guard
+├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
+└── docs/                     architecture document, pitch deck
 ```
 
 Sentinel talks to the pipeline only over HTTP: services send telemetry to `POST /telemetry/event`,
@@ -362,46 +377,26 @@ enrichment falls back to the Stage 1 rule parser.
 
 ---
 
-### Stage 3 — Full AI Agent (Production Vision)
+### Stage 3 — Industrialisation (plan)
 
-The ultimate version of OrderFlow Sentinel thinks like a senior
-operations engineer, not a rulebook:
+The principle does not change in Stage 3: **the AI recommends, the policy engine decides**.
+A fully autonomous agent was considered and rejected (architecture document, section 7),
+because it gives no hard guarantee against a harmful action on money or stock.
 
-```
-Failure detected
-       ↓
-LLM Agent receives:
-  - Full order context (customer, product, address, history)
-  - Failure details (service, error code, error message)
-  - Past resolution outcomes for similar failures (from feedback store)
-  - Business rules and constraints
-       ↓
-Agent reasons:
-  "This is a payment gateway timeout. The last 3 times
-   this happened at 2pm on weekdays, retrying after 2s
-   succeeded 90% of the time. Customer has a delivery
-   slot in 4 hours. I should retry now."
-       ↓
-Agent acts:
-  - Auto-resolves with explanation
-  - If uncertain: writes a human-readable diagnosis with
-    recommended action and confidence score
-  - Learns from every outcome
-```
+1. **Learn from outcomes.** Feed which fixes worked, per failure signature, back into the
+   diagnosis and the policy: an action that keeps failing stops running automatically.
+2. **Harder tests.** Overlapping faults, noisy traffic and public microservice trace datasets,
+   not one injected fault at a time.
+3. **Production plumbing.** An event broker between services and Sentinel, PostgreSQL in
+   place of SQLite, more than one node.
+4. **Enterprise access.** SSO with operator roles; a restricted CORS origin list.
+5. **Real integrations.** An actual OMS, courier and payment APIs, through the same
+   telemetry contract and the services' own endpoints.
+6. **Resilience.** Circuit breakers with queued replay after an outage, ledgers for every
+   side-effecting service (not only payment), a local pincode directory cache.
 
-**Key additions over Stage 2:**
-- LLM reads historical patterns from the feedback store
-- Agent considers business context (delivery slots, customer tier,
-  order value) when choosing actions
-- Natural language explanations visible to operators in the dashboard
-- Reinforcement learning loop — agent improves from every resolved failure
-
-**Technologies:**
-- LangChain / LlamaIndex for agent orchestration
-- OpenAI Function Calling or Tool Use for structured actions
-- Vector database (Chroma / Pinecone) for semantic search over
-  past failure patterns
-- Fine-tuned embedding model for failure classification
+Similar past incidents could be found with embeddings and a vector store (e.g. Chroma)
+for the learning loop; that is an option for item 1, not a commitment.
 
 ---
 
@@ -412,11 +407,10 @@ Agent acts:
 > **An AI brain asks: "What is this person trying to do,
 > and what is the safest way to help them succeed?"**
 
-The first is a lookup table. The second is understanding.
-OrderFlow Sentinel's roadmap is the journey from one to the other.
-
-The POC demonstrates the concept and the value clearly.
-The LLM layer makes it production-ready for the real world.
+Sentinel uses both. The LLM brings understanding: it reads the order's timeline and messy
+input such as addresses. The rules and the policy engine bring guarantees: they decide what
+may run without a person, and they keep working when no LLM is available.
+**The AI recommends; the policy decides.**
 
 ---
 
