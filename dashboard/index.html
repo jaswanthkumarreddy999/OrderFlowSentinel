@@ -1739,7 +1739,7 @@ async function loadScenarios() {
   }
   SCN = d.scenarios;
   renderScenarioList();
-  if (!scnSel && SCN.length) selectScenario(SCN[0].id);
+  if (SCN.length) selectScenario(SCN.some(s => s.id === scnSel) ? scnSel : SCN[0].id);
 }
 
 function setScnFilter(btn, f) {
@@ -1957,6 +1957,18 @@ loadScenarios();
 renderPlacedTable();
 tick();
 setInterval(tick, 2000);
+
+// Deep links: #<tab> opens that tab (e.g. #scenarios, #rootcause, #audit);
+// #scenarios/<id> also selects that scenario (e.g. #scenarios/out_of_stock).
+function openFromHash() {
+  const [tab, sub] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const btn = tab && document.querySelector(`.nb[onclick="go(this,'${tab}')"]`);
+  if (!btn) return;
+  go(btn, tab);
+  if (tab === 'scenarios' && sub) { scnSel = sub; if (SCN.length) selectScenario(sub); }
+}
+window.addEventListener('hashchange', openFromHash);
+openFromHash();
 </script>
 </body>
 </html>

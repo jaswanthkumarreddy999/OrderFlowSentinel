@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OrderFlow Sentinel: Pitch Script</title>
+<!--
+  Source for docs/OrderFlow_Sentinel_Pitch_Script.pdf. Edit this file, then print it again:
+  "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless --no-pdf-header-footer
+      --print-to-pdf="docs\OrderFlow_Sentinel_Pitch_Script.pdf" docs\pitch\pitch_script.html
+-->
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root { --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --green:#059669; --red:#dc2626;
+          --amber:#b45309; --blue:#0284c7; --tint:#f1f5f9; }
+  * { box-sizing: border-box; }
+  body { font-family: Calibri, "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 11pt;
+         line-height: 1.42; margin: 0; background: #fff; }
+  h1 { font-family: Arial, sans-serif; font-size: 26pt; margin: 0 0 2pt; letter-spacing: -0.3pt; }
+  h2 { font-family: Arial, sans-serif; font-size: 17pt; margin: 0; }
+  .eyebrow { color: var(--green); font-weight: 700; letter-spacing: 2pt; font-size: 9pt;
+             text-transform: uppercase; }
+  .sub { color: var(--muted); font-size: 11.5pt; margin: 2pt 0 14pt; }
+  .slide { break-before: page; }
+  .head { display: flex; justify-content: space-between; align-items: baseline;
+          border-bottom: 2px solid var(--ink); padding-bottom: 5pt; margin-bottom: 8pt; }
+  .meta { color: var(--muted); font-size: 10pt; white-space: nowrap; }
+  .speaker { border: 1px dashed #94a3b8; border-radius: 4pt; padding: 1pt 8pt; color: var(--muted); }
+  .goal { background: var(--tint); border-radius: 5pt; padding: 6pt 10pt; margin: 0 0 9pt;
+          font-size: 10.5pt; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 8.5pt; letter-spacing: 1.2pt; text-transform: uppercase;
+       color: var(--muted); border-bottom: 1px solid var(--line); padding: 3pt 6pt; }
+  td { vertical-align: top; border-bottom: 1px solid var(--line); padding: 6pt 6pt; }
+  tr { break-inside: avoid; }
+  td.n { width: 8%; font-weight: 700; font-size: 13pt; color: var(--green); white-space: nowrap; }
+  td.see { width: 27%; color: var(--muted); font-size: 10pt; }
+  td.say { width: 65%; }
+  .say q { quotes: none; }
+  .tip { color: var(--amber); font-size: 9.5pt; display: block; margin-top: 3pt; }
+  .red { color: var(--red); font-weight: 700; } .grn { color: var(--green); font-weight: 700; }
+  .amb { color: var(--amber); font-weight: 700; } .blu { color: var(--blue); font-weight: 700; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt 14pt; }
+  .box { border: 1px solid var(--line); border-radius: 6pt; padding: 8pt 11pt; break-inside: avoid; }
+  .box h3 { margin: 0 0 4pt; font-size: 11.5pt; }
+  ul { margin: 3pt 0 0; padding-left: 15pt; } li { margin: 2pt 0; }
+  .timeline td { padding: 4pt 6pt; } .timeline td:first-child { font-weight: 700; width: 66%; }
+  .timeline td:last-child { white-space: nowrap; }
+  .qa td:first-child { width: 33%; font-weight: 700; }
+  .foot { color: var(--muted); font-size: 9pt; margin-top: 10pt; }
+</style>
+</head>
+<body>
+
+<!-- ───────────────────────── cover + plan ───────────────────────── -->
+<div class="eyebrow">Jatayu Season 6 · Stage 2 · Use case 1</div>
+<h1>OrderFlow Sentinel: pitch script</h1>
+<div class="sub">Team Power House · 5 slides · 20-minute pitch + 10-minute Q&amp;A · follows the clicks in
+<b>OrderFlow_Sentinel_Pitch.pptx</b></div>
+
+<p>Each slide below lists every click: what appears on screen and what to say. The words are a
+starting point. Say them in your own way, keep the facts (numbers, what is built and what is
+Stage 3) exactly as written. Fill in the <span class="speaker">Speaker</span> box for each slide.</p>
+
+<div class="grid">
+  <div class="box">
+    <h3>Time plan (about 19 minutes)</h3>
+    <table class="timeline">
+      <tr><td>Slide 1 · Team &amp; problem</td><td>3 min · 14 clicks</td></tr>
+      <tr><td>Slide 2 · How it works + 18 problems</td><td>4½ min · 26 clicks</td></tr>
+      <tr><td>Slide 3 · Architecture, one order</td><td>4 min · 12 clicks</td></tr>
+      <tr><td>Live demo (optional, after slide 3)</td><td>3 min</td></tr>
+      <tr><td>Slide 4 · What it saves</td><td>3 min · 11 clicks</td></tr>
+      <tr><td>Slide 5 · What's next + thank you</td><td>2 min · 7 clicks</td></tr>
+    </table>
+  </div>
+  <div class="box">
+    <h3>Rules for the whole team</h3>
+    <ul>
+      <li>Every slide starts <b>empty</b>. Nothing shows until you click.</li>
+      <li>One click = one idea. Talk, then click; never click while talking.</li>
+      <li>Colours mean the same thing everywhere: <span class="grn">green</span> works or fixed,
+        <span class="red">red</span> failed, <span class="amb">amber</span> a person decides,
+        <span class="blu">blue</span> undone.</li>
+      <li>Our line: <b>the AI recommends, the policy decides.</b> Repeat it whenever trust comes up.</li>
+      <li>Be honest about Stage 3 items (marked in this script). Judges reward it.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="box" style="margin-top:8pt">
+  <h3>The story in one breath</h3>
+  A laptop order fails at payment (slide 1). Sentinel's five steps fix failures like that, across
+  18 real problems (slide 2). Inside the architecture, a laptop order that cannot be shipped is
+  diagnosed, a person approves the refund, and it is undone safely (slide 3). That saves hours,
+  lakhs of rupees and costs almost nothing in AI (slide 4). Next we make it smarter and production-grade,
+  and the laptop order finally goes green (slide 5).
+</div>
+
+<!-- ───────────────────────── slide 1 ───────────────────────── -->
+<section class="slide">
+<div class="head"><h2>Slide 1 · Team Power House, and the problem</h2>
+  <span class="meta">3 min · 14 clicks · <span class="speaker">Speaker: ____________</span></span></div>
+<div class="goal"><b>Goal:</b> the judges remember our team name and feel the problem: an order dies
+silently between systems.</div>
+<table>
+<tr><th>Click</th><th>On screen</th><th>Say</th></tr>
+<tr><td class="n">1</td><td class="see">Jatayu Season 6 · Stage 2 · Use case 1</td>
+<td class="say">Good morning. This is our Stage 2 presentation for Use case 1 of Jatayu Season 6.</td></tr>
+<tr><td class="n">2</td><td class="see">Presented by <b>Team Power House</b></td>
+<td class="say">We are Team Power House.<span class="tip">Pause here for a second. Let the name land.</span></td></tr>
+<tr><td class="n">3</td><td class="see">OrderFlow Sentinel · Self-healing AI for order and API failures</td>
+<td class="say">And this is OrderFlow Sentinel: a self-healing AI layer for order and API failures.</td></tr>
+<tr><td class="n">4</td><td class="see">The problem card</td>
+<td class="say">Here is the problem. Every order passes through six connected systems. When one API call
+fails, slows down or is rejected, the order stalls silently. Teams find out hours later, usually
+when the customer calls, and fix it by hand. Meanwhile revenue leaks and SLAs are missed.</td></tr>
+<tr><td class="n">5</td><td class="see">The six-system pipeline appears</td>
+<td class="say">Let me show you with one order. A customer is buying a laptop.</td></tr>
+<tr><td class="n">6</td><td class="see"><span class="grn">Gateway API</span> lights up</td>
+<td class="say">The order comes in through the gateway API...</td></tr>
+<tr><td class="n">7</td><td class="see"><span class="grn">Order Management Service</span></td>
+<td class="say">...order management records it...</td></tr>
+<tr><td class="n">8</td><td class="see"><span class="grn">Inventory</span></td>
+<td class="say">...inventory reserves the laptop...</td></tr>
+<tr><td class="n">9</td><td class="see"><span class="red">Payment turns red</span></td>
+<td class="say">...and then the payment call fails. The order just stops. Nothing ships, no confirmation
+is sent, and the customer does not even know whether they paid. Today, someone discovers this
+hours later. That is the problem we solved.</td></tr>
+<tr><td class="n">10</td><td class="see">Team members</td>
+<td class="say">We are four.</td></tr>
+<tr><td class="n">11–14</td><td class="see">One member per click</td>
+<td class="say">Introduce each member as they appear, one line each with their role, e.g. “Jaswanth built
+the Sentinel core and the AI layer.”<span class="tip">Agree the four one-liners before the session.</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── slide 2 ───────────────────────── -->
+<section class="slide">
+<div class="head"><h2>Slide 2 · How Sentinel heals an order</h2>
+  <span class="meta">4½ min · 26 clicks · <span class="speaker">Speaker: ____________</span></span></div>
+<div class="goal"><b>Goal:</b> five simple steps, then proof of breadth: 18 real problems, 13 fixed
+automatically and 5 handed to a person.</div>
+<table>
+<tr><th>Click</th><th>On screen</th><th>Say</th></tr>
+<tr><td class="n">1</td><td class="see">How Sentinel heals an order</td>
+<td class="say">So how does Sentinel fix that laptop order? In five steps, in about three seconds.</td></tr>
+<tr><td class="n">2</td><td class="see">The five steps appear (outlined)</td>
+<td class="say">Detect, diagnose, decide, recover, verify. Let me take them one by one.</td></tr>
+<tr><td class="n">3</td><td class="see"><span class="grn">1 · Detect</span></td>
+<td class="say">Detect. Every service reports each step it takes. When payment returned an error, Sentinel
+saw it in 0.07 seconds, while the order was still running, not hours later.</td></tr>
+<tr><td class="n">4</td><td class="see"><span class="grn">2 · Diagnose</span></td>
+<td class="say">Diagnose. An AI agent reads that order's whole timeline and names the failing hop, the
+cause, the evidence, and how confident it is. For our laptop: a temporary payment gateway timeout.</td></tr>
+<tr><td class="n">5</td><td class="see"><span class="grn">3 · Decide</span></td>
+<td class="say">Decide. This is the important one: the AI does <b>not</b> decide. A policy engine does. It
+checks whether the fix is safe to run automatically. A retry is safe here, because every retry
+carries the same idempotency key, so the customer can never be charged twice.</td></tr>
+<tr><td class="n">6</td><td class="see"><span class="grn">4 · Recover</span></td>
+<td class="say">Recover. Sentinel retries, reroutes, refreshes a login, fixes an address, uses another
+warehouse or rebooks an installation, always through the services' own APIs. The payment goes through.</td></tr>
+<tr><td class="n">7</td><td class="see"><span class="grn">5 · Verify</span></td>
+<td class="say">Verify. Sentinel confirms the order completed and records every decision. Anything it may
+not fix goes to a person, with the diagnosis already written.</td></tr>
+<tr><td class="n">8</td><td class="see">18 real problems · legend</td>
+<td class="say">That same loop handles 18 real problems from retail and telecom. Green ones Sentinel
+fixes on its own; amber ones need a business decision, so a person decides.</td></tr>
+<tr><td class="n">9–26</td><td class="see">One card per click</td>
+<td class="say">One sentence per card: the problem, then what Sentinel does. For example:<br>
+“Wrong pincode: Sentinel fixes it using India Post and resubmits.”<br>
+“Item sold out: it reserves the laptop at another warehouse.”<br>
+“Over the credit limit: that is a financial decision, so it goes to a person.”
+<span class="tip">About 10 seconds a card. If time is short, read only the bold problem and click on.</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── slide 3 ───────────────────────── -->
+<section class="slide">
+<div class="head"><h2>Slide 3 · One order, end to end</h2>
+  <span class="meta">4 min · 12 clicks · <span class="speaker">Speaker: ____________</span></span></div>
+<div class="goal"><b>Goal:</b> show the architecture and the technology through one story: a laptop
+order that cannot be shipped and ends in a safe refund.</div>
+<table>
+<tr><th>Click</th><th>On screen</th><th>Say</th></tr>
+<tr><td class="n">1</td><td class="see">The pipeline diagram</td>
+<td class="say">Here is the architecture. An order enters at the gateway API, order management records
+it, inventory and payment each lock something for the order, then provisioning or shipping
+delivers it, and notification tells the customer. Each box is its own FastAPI service with its
+own API.<span class="tip">If asked: in our POC inventory is checked just before payment; they sit side by side here because both lock something.</span></td></tr>
+<tr><td class="n">2</td><td class="see">Sentinel beside the services</td>
+<td class="say">Sentinel sits beside the pipeline, not inside it. Every service sends it an event for each
+step, and Sentinel only ever acts through the services' own APIs, so their business rules still apply.</td></tr>
+<tr><td class="n">3</td><td class="see">How we built it</td>
+<td class="say">Built with Python and FastAPI, async HTTP, idempotency keys, Claude then Gemini then a
+rule engine for diagnosis, a policy engine, a SQLite audit trail, an HTML dashboard, and Docker.</td></tr>
+<tr><td class="n">4</td><td class="see">Scenario · progress dots</td>
+<td class="say">Now let us watch every part play its role, with a laptop order that the courier cannot ship in time.</td></tr>
+<tr><td class="n">5</td><td class="see"><span class="grn">Step 1 · Gateway API</span></td>
+<td class="say">A customer buys a laptop for 72,000 rupees. The gateway gives it an order id, and Sentinel starts its timeline.</td></tr>
+<tr><td class="n">6</td><td class="see"><span class="grn">Step 2 · Order Management</span></td>
+<td class="say">The order is recorded as processing. Sentinel knows how long each stage normally takes, so it starts watching the clock.</td></tr>
+<tr><td class="n">7</td><td class="see"><span class="grn">Step 3 · Inventory + Payment</span></td>
+<td class="say">The laptop is reserved at the Mumbai warehouse and the card is charged. Both are now locked to this order.</td></tr>
+<tr><td class="n">8</td><td class="see"><span class="red">Step 4 · Shipping fails</span></td>
+<td class="say">Then shipping fails: the courier partner has no pickup capacity before the promised date.
+The customer has paid, the laptop is locked, and the order is stuck.</td></tr>
+<tr><td class="n">9</td><td class="see"><span class="grn">Step 5 · Sentinel</span></td>
+<td class="say">Sentinel catches the rejection in 0.07 seconds. The AI reads the timeline: this is a
+capacity problem, not a blip, so a retry will not help.</td></tr>
+<tr><td class="n">10</td><td class="see"><span class="amb">Step 6 · Policy + operator</span></td>
+<td class="say">A refund is money, so the policy engine will not let Sentinel act alone. The operator sees the
+diagnosis on the dashboard and approves: cancel and refund. One click.</td></tr>
+<tr><td class="n">11</td><td class="see"><span class="blu">Step 7 · Undo, in reverse</span> (Stage 3 design)</td>
+<td class="say">Sentinel then undoes the order in reverse: refunds the 72,000 rupees, puts the laptop back
+in stock, and cancels the order, each call with the same idempotency key so nothing happens twice.
+<b>This undo step is our Stage 3 design</b>; today the operator's decision is recorded in the audit trail.</td></tr>
+<tr><td class="n">12</td><td class="see"><span class="blu">Step 8 · Notification</span></td>
+<td class="say">And the customer gets an SMS and an email: order cancelled, money back in 3 to 5 days. No
+call to support, no guessing, and every step is in the audit trail.</td></tr>
+</table>
+<div class="box" style="margin-top:9pt"><h3>Optional live demo (3 min), here before slide 4</h3>
+Open the dashboard → Scenarios tab. Run <b>Payment gateway times out</b> (the slide 1 story: detected,
+retried, completed), then <b>Over the credit limit</b> (escalated to a person with the diagnosis).
+Saved AI answers mean the demo works even if the AI quota runs out.</div>
+</section>
+
+<!-- ───────────────────────── slide 4 ───────────────────────── -->
+<section class="slide">
+<div class="head"><h2>Slide 4 · What it saves</h2>
+  <span class="meta">3 min · 11 clicks · <span class="speaker">Speaker: ____________</span></span></div>
+<div class="goal"><b>Goal:</b> the business case. Time is <b>measured</b>; money is a model with
+<b>stated assumptions</b>. Always say which is which.</div>
+<table>
+<tr><th>Click</th><th>On screen</th><th>Say</th></tr>
+<tr><td class="n">1</td><td class="see">Title</td>
+<td class="say">So what does this save? Time, money, and it costs almost nothing in AI.</td></tr>
+<tr><td class="n">2</td><td class="see">Spotting a broken order</td>
+<td class="say">Time first, and these numbers are measured. Spotting a broken order: today hours, with
+Sentinel 0.07 seconds, while it happens.</td></tr>
+<tr><td class="n">3</td><td class="see">Fixing a routine failure</td>
+<td class="say">Fixing a routine failure: today an agent re-keys it by hand; Sentinel does it in 3 seconds.</td></tr>
+<tr><td class="n">4</td><td class="see">A stage running slow</td>
+<td class="say">A slow stage: today noticed after the SLA is missed; Sentinel warns 5.8 seconds before the breach.</td></tr>
+<tr><td class="n">5</td><td class="see">Retrying a payment</td>
+<td class="say">Payment retries: no double charges, zero in 111 charged orders.</td></tr>
+<tr><td class="n">6</td><td class="see">1,572 fixed with no person</td>
+<td class="say">Now money, for a business with one lakh orders a month. If 2 percent fail, that is 2,000
+orders. Sentinel fixed 78.6 percent of recoverable failures in our tests, so about 1,572 need nobody.</td></tr>
+<tr><td class="n">7</td><td class="see">524 hours</td>
+<td class="say">At 20 minutes each, that is 524 hours of agent time every month.</td></tr>
+<tr><td class="n">8</td><td class="see">₹1.57 lakh</td>
+<td class="say">At 300 rupees an hour, about 1.57 lakh rupees a month.</td></tr>
+<tr><td class="n">9</td><td class="see">₹3.93 lakh</td>
+<td class="say">And if even 10 percent of those customers would have abandoned the order, about 3.93
+lakh rupees of sales are protected.</td></tr>
+<tr><td class="n">10</td><td class="see">AI cost bars</td>
+<td class="say">And the AI cost? One diagnosis is about 1,500 tokens. Even if every failure needed its own
+AI call, that is about 1,600 rupees a month on Claude Opus, and 157 rupees on Gemini Flash-Lite.
+In practice it is less: one outage is diagnosed once and the answer is reused. Today our POC runs
+on Gemini's free tier.</td></tr>
+<tr><td class="n">11</td><td class="see">Every ₹1 on AI saves ₹97+</td>
+<td class="say">So every rupee spent on AI saves at least 97 rupees in agent time alone, before counting
+the protected sales.<span class="tip">The money figures are assumptions, shown in the footnote. Offer to rerun them with any company's numbers.</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── slide 5 ───────────────────────── -->
+<section class="slide">
+<div class="head"><h2>Slide 5 · What's next, and thank you</h2>
+  <span class="meta">2 min · 7 clicks · <span class="speaker">Speaker: ____________</span></span></div>
+<div class="goal"><b>Goal:</b> a credible path to production, then a memorable, light close.</div>
+<table>
+<tr><th>Click</th><th>On screen</th><th>Say</th></tr>
+<tr><td class="n">1</td><td class="see">From POC to production</td>
+<td class="say">Where do we take this next?</td></tr>
+<tr><td class="n">2</td><td class="see"><span class="grn">Now · Stage 2</span></td>
+<td class="say">Today we have a working POC: one command to run, 18 real scenarios live, every failure
+detected and no unsafe action.</td></tr>
+<tr><td class="n">3</td><td class="see"><span class="blu">Stage 3 · Make it smarter</span></td>
+<td class="say">In Stage 3 we make it smarter: from 18 to more than 40 scenarios, like returns, partial
+shipments and fraud holds. It learns from outcomes, so past fixes become examples for the next
+diagnosis. We build the cancel-and-refund flow you saw, and test with overlapping failures.</td></tr>
+<tr><td class="n">4</td><td class="see"><span class="amb">Industrialise</span></td>
+<td class="say">Then we make it production-grade: an event stream with Kafka, PostgreSQL, Kubernetes,
+company login with roles, connectors for SAP, Salesforce and Shopify, and a pilot with a real
+client. The principle never changes: the AI recommends, the policy decides, everything is audited.</td></tr>
+<tr><td class="n">5</td><td class="see">The slide 1 pipeline returns</td>
+<td class="say">Remember the laptop order from the start, the one that failed at payment?</td></tr>
+<tr><td class="n">6</td><td class="see">Every hop turns green · Thank you!</td>
+<td class="say">This time, every hop goes green. Order delivered. Thank you.</td></tr>
+<tr><td class="n">7</td><td class="see">Questions? Sentinel detects them in 0.07 s.</td>
+<td class="say">Questions? Sentinel detects them in 0.07 seconds. Our answers may take slightly longer.
+<span class="tip">Smile, pause, let them laugh. Then: “We'd love your questions.”</span></td></tr>
+</table>
+</section>
+
+<!-- ───────────────────────── Q&A ───────────────────────── -->
+<section class="slide">
+<div class="head"><h2>Q&amp;A: likely questions and our answers</h2>
+  <span class="meta">10 min</span></div>
+<table class="qa">
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>What if the AI is wrong?</td><td>It only recommends. The policy engine decides what may run, answers
+must match a strict format, and anything below 50% confidence goes to a person. The AI agreed with
+our rule engine 97.8% of the time; its one disagreement was a cautious escalation.</td></tr>
+<tr><td>Isn't the data fake?</td><td>The services are simulated, as the use case requires (no real
+customer or payment data). The failures, the events, the recovery and the scoring are real: each
+service keeps its own log of what really failed, and Sentinel is scored against it.</td></tr>
+<tr><td>How do you avoid double charges?</td><td>Every call carries an idempotency key derived from the
+order. The payment service recognises a repeat and replays the first result instead of charging
+again: 0 double charges in 111 charged orders.</td></tr>
+<tr><td>Is the refund flow on slide 3 working?</td><td>Detection, diagnosis, the policy hand-off and the
+operator decision work today. The undo step (refund, release, cancel) is our Stage 3 design;
+today the operator's decision is recorded in the audit trail.</td></tr>
+<tr><td>What happens if the AI service is down or out of quota?</td><td>Claude is tried first, then Gemini;
+if neither answers, a saved answer for the same failure is replayed, and otherwise the rule
+engine diagnoses. Recovery never waits more than 12 seconds for the AI.</td></tr>
+<tr><td>Where do the money numbers come from?</td><td>Timings and the auto-fix rate are measured. The money
+model uses stated assumptions (2% failures, 20 minutes each, ₹300/hour, 10% abandonment, ₹2,500
+average order). We can rerun it with any company's numbers.</td></tr>
+<tr><td>How would this plug into a real OMS?</td><td>The services send the same events over HTTP, and recovery
+calls their own endpoints. Pointing Sentinel at a real pipeline means changing its service
+addresses, not its code.</td></tr>
+<tr><td>Why not let the AI act on its own?</td><td>No hard guarantee against a harmful action on money or
+stock. We want a near-zero false-action rate and a full audit, so a rule-based policy stays in charge.</td></tr>
+<tr><td>How did you test it?</td><td>An evaluation harness: 128 orders across 20 fault scenarios, scored
+against ground truth. 100% detection, 98.9% correct diagnosis, 0 unsafe automatic actions, 88 unit
+tests and CI on every push.</td></tr>
+</table>
+<div class="foot">AI prices on slide 4 are list prices found on 3 Dec 2026 (Gemini 3.5 Flash-Lite $0.30 / $2.50,
+Claude Opus 5.5 $4 / $20 per million input / output tokens). Check the official pricing pages before presenting.</div>
+</section>
+
+</body>
+</html>

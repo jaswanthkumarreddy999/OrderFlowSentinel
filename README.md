@@ -7,7 +7,7 @@
 | Stage 2 deliverable | Where |
 |---|---|
 | Architecture document | [docs/OrderFlow_Sentinel_Architecture_Document.docx](docs/OrderFlow_Sentinel_Architecture_Document.docx) |
-| Pitch deck (20 min) | [docs/OrderFlow_Sentinel_Stage2_Pitch.pptx](docs/OrderFlow_Sentinel_Stage2_Pitch.pptx) |
+| Pitch deck (5 slides, 20 min) | [docs/OrderFlow_Sentinel_Pitch.pptx](docs/OrderFlow_Sentinel_Pitch.pptx), click-by-click script: [docs/OrderFlow_Sentinel_Pitch_Script.pdf](docs/OrderFlow_Sentinel_Pitch_Script.pdf) |
 | Working POC | `py run.py`, then http://localhost:3000 → *Scenarios* tab ([Running the Project](#running-the-project)) |
 | Documented code | [Project Structure](#project-structure); every module starts with a header comment; API reference at http://localhost:9000/docs while running |
 | Measured results | [evaluation/results/latest.md](evaluation/results/latest.md) |
@@ -301,7 +301,9 @@ OrderFlowSentinel/
 ├── evaluation/               evaluation harness, scored against ground truth
 ├── tests/                    88 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
-└── docs/                     architecture document, pitch deck
+└── docs/                     architecture document, pitch deck and script
+    ├── architecture/         document source, diagram generator, screenshots
+    └── pitch/                deck and script generators
 ```
 
 Sentinel talks to the pipeline only over HTTP: services send telemetry to `POST /telemetry/event`,

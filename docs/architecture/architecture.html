@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OrderFlow Sentinel: Architecture Document</title>
+<!-- Source of docs/OrderFlow_Sentinel_Architecture_Document.docx.
+     Build: py docs/architecture/build_docx.py, then docs/architecture/export_pdf.ps1 for the PDF -->
+<style>
+  body { font-family: Calibri, sans-serif; font-size: 11pt; color: #0f172a; line-height: 1.35; }
+  h1 { font-family: Arial, sans-serif; font-size: 18pt; color: #064e3b; margin: 18pt 0 6pt;
+       page-break-before: always; }
+  h2 { font-family: Arial, sans-serif; font-size: 13.5pt; color: #0f172a; margin: 14pt 0 4pt; }
+  h3 { font-family: Arial, sans-serif; font-size: 11.5pt; color: #334155; margin: 10pt 0 3pt; }
+  p { margin: 0 0 6pt; }
+  table.grid { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; }
+  table.grid th { background: #ecfdf5; color: #064e3b; font-size: 10pt; text-align: left;
+                  border: 1px solid #cbd5e1; padding: 4pt 6pt; }
+  table.grid td { border: 1px solid #cbd5e1; padding: 4pt 6pt; font-size: 10pt; vertical-align: top; }
+  table.plain { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; }
+  table.plain td { background: #f0fdf4; border: 1px solid #86efac; padding: 6pt 9pt; font-size: 10.5pt; }
+  table.story td { background: #eff6ff; border: 1px solid #93c5fd; padding: 6pt 9pt; font-size: 10.5pt; }
+  table.warn td { background: #fffbeb; border: 1px solid #fcd34d; padding: 6pt 9pt; font-size: 10.5pt; }
+  .tag { color: #047857; font-weight: bold; }
+  .story-tag { color: #1d4ed8; font-weight: bold; }
+  .warn-tag { color: #b45309; font-weight: bold; }
+  .fig { text-align: center; margin: 8pt 0 2pt; }
+  .cap { text-align: center; font-size: 9.5pt; color: #64748b; margin: 0 0 10pt; }
+  .cover-eyebrow { font-family: Arial, sans-serif; color: #047857; font-size: 11pt; letter-spacing: 2pt; }
+  .cover-title { font-family: Arial, sans-serif; font-size: 30pt; font-weight: bold; color: #0f172a; margin: 6pt 0; }
+  .cover-sub { font-size: 14pt; color: #475569; }
+  .small { font-size: 9.5pt; color: #64748b; }
+  ul { margin: 2pt 0 6pt; }
+  li { margin: 1pt 0; }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════ COVER ════════════════════════════ -->
+<p class="cover-eyebrow">JATAYU SEASON 6 · STAGE 2 · USE CASE 1</p>
+<p class="cover-title">Architecture Document for<br>OrderFlow Sentinel</p>
+<p class="cover-sub">Self-healing AI for order and API failures</p>
+<p>&nbsp;</p>
+<p class="fig"><img src="images/fig_big_picture.png" width="640"></p>
+<p>&nbsp;</p>
+<p><b>Team Power House</b>: T. Jaswanth Kumar Reddy · Sk. Sana Saniya Banu · A. Lakshmi Sindhura · A. Rajeshwari</p>
+<p>Version 2.0 · 3 December 2026 · follows the Jatayu architecture template (TMP-AD-AD-5-002)</p>
+
+<h2 style="page-break-before:always">Document Revisions</h2>
+<table class="grid">
+<tr><th>Date</th><th>Version</th><th>Description</th><th>Author</th></tr>
+<tr><td>2026-12-03</td><td>2.0</td><td>Rewritten to be easy to read for anyone: "In plain words" boxes, everyday comparisons, a story of one order. 10 new diagrams and 12 screenshots of the working product. Table of contents and Document Approval added, as in the template.</td><td>Team Power House</td></tr>
+<tr><td>2026-12-01</td><td>1.2</td><td>Saved AI answers replayed when no AI provider can answer; test count, references and dependency note corrected</td><td>Team Power House</td></tr>
+<tr><td>2026-11-30</td><td>1.1</td><td>Business scenarios for every fault, stock re-sourcing and install rescheduling, mentor review comments, refreshed results, restructured code</td><td>Team Power House</td></tr>
+<tr><td>2026-11-30</td><td>1.0</td><td>Stage 2 architecture of the working POC</td><td>Team Power House</td></tr>
+</table>
+
+<h2>Document Approval</h2>
+<p>The mentors named below have reviewed this document and agree that its contents are accurate. Any change to this document must be communicated in writing.</p>
+<table class="grid">
+<tr><th>Faculty mentor</th><th>Virtusa mentor</th></tr>
+<tr><td>Signature:<br><br>Name:<br>Date:</td><td>Signature:<br><br>Name:<br>Date:</td></tr>
+</table>
+
+<h2>How to read this document</h2>
+<p>This document explains how OrderFlow Sentinel is built. It follows the official architecture template section by section, so a reviewer can find every topic where they expect it. It is also written so that <b>anyone</b>, including a school student, can follow it:</p>
+<table class="plain"><tr><td><span class="tag">In plain words</span> boxes like this one explain each section with an everyday comparison before the technical detail.</td></tr></table>
+<table class="story"><tr><td><span class="story-tag">Story</span> boxes follow one customer's laptop order through the system.</td></tr></table>
+<table class="warn"><tr><td><span class="warn-tag">Honest note</span> boxes say clearly what is not built yet.</td></tr></table>
+<p>If you only have five minutes: read section 4.1 (the big picture), look at Figures 2, 4 and 9, and read Appendix 2 (the measured results).</p>
+
+<p style="page-break-before:always"><b style="font-family:Arial;font-size:16pt">Table of Contents</b></p>
+<p>[[TOC]]</p>
+
+<!-- ════════════════════════════ 1 ════════════════════════════ -->
+<h1>1 Introduction</h1>
+<table class="plain"><tr><td><span class="tag">In plain words</span> When you buy a laptop online, your order quietly passes through six different computer systems: one takes the order, one records it, one checks the warehouse, one takes the payment, one arranges delivery and one sends you a message. If any one of them hiccups, your order can get stuck and <i>nobody notices</i> until you call to complain. OrderFlow Sentinel is a watchful helper that notices the problem within a fraction of a second, works out what went wrong, fixes it if that is safe, and otherwise asks a person, with the explanation already written.</td></tr></table>
+
+<h2>1.1 Purpose</h2>
+<p>This document gives an architectural overview of OrderFlow Sentinel using the logical, use case, implementation, process and deployment views. It records the decisions that shape the system: where the AI sits, what may run without a human, and how a recovery is kept from doing harm.</p>
+
+<h2>1.2 Scope</h2>
+<p><b>In scope</b> is the Stage 2 proof of concept (POC) as built in the repository:</p>
+<ul>
+<li><b>Sentinel core:</b> collecting events, detecting failures, watching slow stages, diagnosing the cause, applying the safety policy, recovering, grouping incidents, the audit trail and the feedback store.</li>
+<li><b>A simulated order pipeline</b> of six services, a second (spare) inventory warehouse, and a fault injector that can make any service fail on purpose.</li>
+<li><b>The operator dashboard</b>, including a Scenarios tab with 18 live business walkthroughs, and the <b>evaluation harness</b> that scores Sentinel.</li>
+</ul>
+<p><b>Out of scope:</b> real customer or payment data (the use case forbids it), connecting to a real company's order system, running on several servers, and the learning loop that changes decisions from outcomes (planned for Stage 3).</p>
+
+<h2>1.3 Definitions, Acronyms and Abbreviations</h2>
+<table class="grid">
+<tr><th>Term</th><th>What it means</th><th>Everyday comparison</th></tr>
+<tr><td>API</td><td>A way for one program to ask another for something, over the network</td><td>A waiter taking your order to the kitchen</td></tr>
+<tr><td>Service</td><td>One small program with one job, e.g. Payment</td><td>One counter in a bank</td></tr>
+<tr><td>Hop</td><td>One step of the order journey, e.g. inventory → payment</td><td>One stop on a bus route</td></tr>
+<tr><td>Telemetry / event</td><td>A short message a service sends saying what it just did</td><td>Parcel-tracking updates</td></tr>
+<tr><td>Incident</td><td>One handled failure: what broke, why, what was done, who decided</td><td>A hospital case file</td></tr>
+<tr><td>Scenario</td><td>A live demo of one real order problem, with one fault switched on</td><td>A fire drill</td></tr>
+<tr><td>Transient fault</td><td>A one-off blip; trying again works</td><td>A dropped phone call</td></tr>
+<tr><td>Idempotency key</td><td>A label on a request so a repeat is recognised and not done twice</td><td>A receipt number: show it twice, you are not charged twice</td></tr>
+<tr><td>Ground truth</td><td>Each service's own record of what really failed, which Sentinel cannot see</td><td>The answer key a teacher marks with</td></tr>
+<tr><td>SLA</td><td>Service-level agreement: how long a step is allowed to take</td><td>"Pizza in 30 minutes or it's free"</td></tr>
+<tr><td>MTTD / MTTR</td><td>Mean time to detect / to recover</td><td>How fast the alarm rings / how fast it's fixed</td></tr>
+<tr><td>OMS</td><td>Order management system</td><td>The shop's order book</td></tr>
+<tr><td>LLM / AI</td><td>Large language model (here Claude or Gemini) that reads text and answers questions</td><td>A very well-read assistant</td></tr>
+<tr><td>Policy engine</td><td>Fixed rules that decide what may happen automatically</td><td>School rules: a prefect handles small things, the principal decides big ones</td></tr>
+<tr><td>POC</td><td>Proof of concept: a working first version</td><td>A working model before the real building</td></tr>
+<tr><td>HITL</td><td>Human in the loop: a person approves, resolves or rejects</td><td>A teacher signing off a permission slip</td></tr>
+<tr><td>False auto-action</td><td>An automatic action the policy should not have allowed</td><td>A wrong decision made without asking</td></tr>
+</table>
+
+<h2>1.4 References</h2>
+<table class="grid">
+<tr><th>Document</th><th>Version</th><th>Where</th></tr>
+<tr><td>Jatayu S6 Use case Details, Use case 1: OrderFlow Sentinel</td><td>Season 6</td><td>docs/1.Use case Details.pdf</td></tr>
+<tr><td>Jatayu Season 6 Stage wise Overview</td><td>v.2</td><td>docs/4.Jatayu Season 6 Stage wise Overview v.2.docx.pdf</td></tr>
+<tr><td>Sample Architecture Document (template)</td><td>TMP-AD-AD-5-002</td><td>docs/Sample Architecture Document.doc</td></tr>
+<tr><td>Stage 2 pitch deck (5 slides) and pitch script</td><td>Stage 2</td><td>docs/OrderFlow_Sentinel_Pitch.pptx, docs/OrderFlow_Sentinel_Pitch_Script.pdf</td></tr>
+<tr><td>Project README and source code</td><td>main</td><td>github.com/jaswanthkumarreddy999/OrderFlowSentinel</td></tr>
+<tr><td>Evaluation report</td><td>30 Nov 2026 run, seed 42, 20 scenarios</td><td>evaluation/results/latest.md</td></tr>
+</table>
+
+<!-- ════════════════════════════ 2 ════════════════════════════ -->
+<h1>2 Architectural Goals and Constraints</h1>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Our first rule is <b>"first, do no harm"</b>, like a doctor. Sentinel may only act on its own when the action cannot hurt anyone, and it must always be able to explain afterwards why it did what it did.</td></tr></table>
+<p><b>Constraints.</b> No real customer or payment data is allowed, so the order pipeline is simulated, with faults injected on purpose. Stage 2 lasts 4 weeks with a team of four. AI use runs on free or low-cost tiers, so every AI step must also work without an AI.</p>
+
+<h2>2.1 Reusability</h2>
+<p>Sentinel knows nothing about any one shop's order system. It listens for one simple message shape (an <i>OrderEvent</i>: order id, service, what happened, status code, timings) over HTTP. Any pipeline that sends those messages can be watched. Recovery actions, safety rules and diagnosis rules are separate modules that other order journeys can reuse.</p>
+
+<h2>2.2 Scalability</h2>
+<p>The POC runs one process per service on one computer and keeps recent data in memory (the last 500 failures, 5,000 incidents). That is plenty for demos with hundreds of orders. To grow further, it would need a shared event stream and database (section 6). All storage goes through one module, so swapping the database does not change the rest of the code.</p>
+
+<h2>2.3 Customizability</h2>
+<p>Behaviour is set by settings, not code: the time limit for each stage (<i>sentinel/config.py</i>), the safety-policy table (<i>policy_engine.py</i>), which AI providers to try and in what order, and the operator key, all through environment variables.</p>
+
+<h2>2.4 Extendibility</h2>
+<p>A new kind of fix is one new action file plus one policy row. A new AI provider is one more entry in the provider chain. A new service joins by sending the standard events. Teaching Sentinel the "sold out" and "no engineer" cases took one action, one policy row and one rule each.</p>
+
+<h2>2.5 Use of Existing Business Logic</h2>
+<p>Sentinel does not copy any order logic. When it fixes something it calls the service's own endpoint (/charge, /activate, ...), so the service's own business rules still apply. Pincodes come from the India Post API, not from Sentinel's own tables.</p>
+
+<h2>2.6 Time to Market</h2>
+<p>The 4-week window drove simple choices: Python, FastAPI, SQLite and a dashboard with no build step. <b>One command</b> (<i>py run.py</i>) starts all ten processes.</p>
+
+<h2>2.7 Portability</h2>
+<p>Runs on Windows (where we develop) and on Linux inside a Docker container. SQLite comes with Python, so there is no database server to install.</p>
+
+<h2>2.8 Availability</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> If the AI is busy or out of credit, Sentinel does not stop. It asks the next helper in line, like asking another teacher when yours is away (Figure 1).</td></tr></table>
+<p class="fig"><img src="images/fig_ai_chain.png" width="640"></p>
+<p class="cap">Figure 1. Who answers "what went wrong?": the first helper that can.</p>
+<p>If no AI answers within 12 s, or none is configured, Sentinel replays the answer an AI gave earlier for the same kind of failure (saved in <i>data/llm_memory.json</i> and shown as "saved" on the dashboard). Only when nothing is saved does the rule-based knowledge base answer. All 18 scenarios have saved answers, so a demo still shows an AI diagnosis when every provider is out of quota. Incidents and the audit trail are reloaded from SQLite after a restart, and the Docker container restarts itself if Sentinel's health check fails.</p>
+
+<h2>2.9 Performance</h2>
+<p>Detection must take well under a second and recovery a few seconds, so a stuck order is fixed before the customer notices. The stage watcher checks every order still in progress four times a second. Measured results are in Appendix 2: on average a failure is detected in <b>0.07 s</b> and fixed in <b>3.0 s</b>.</p>
+
+<h2>2.10 Other Critical Goals</h2>
+<ul>
+<li><b>Safe automation:</b> almost no wrong automatic actions (measured: 0 of 68). Money, stock and duplicate-order decisions always go to a person.</li>
+<li><b>Explainability:</b> every diagnosis names the failing hop, the cause, the evidence and a confidence score.</li>
+<li><b>No double side-effects:</b> a retry must never charge a customer twice.</li>
+<li><b>Auditability:</b> every detection, diagnosis, policy check, action and human decision is written to a log that is never cleared.</li>
+<li><b>Measurability:</b> results are marked against each service's own record of what failed, never against Sentinel's own opinion.</li>
+</ul>
+
+<!-- ════════════════════════════ 3 ════════════════════════════ -->
+<h1>3 Productization Assessment</h1>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Which parts of Sentinel could another company reuse as they are, and which parts would they adjust? Like a car: the engine is the same in every model; the seats and paint change.</td></tr></table>
+
+<h2>3.1 Re-Usable Components</h2>
+<table class="grid">
+<tr><th>Component</th><th>Same for every order journey</th><th>Changes per company</th></tr>
+<tr><td>Telemetry collector + OrderEvent</td><td>One timeline per order id</td><td>The event names each service sends</td></tr>
+<tr><td>Failure detector</td><td>API error, rejection and delay classes</td><td>Which error codes are fixable, rejection keywords</td></tr>
+<tr><td>Stage watcher</td><td>Learns normal timings, warns early</td><td>The list of stages and their time limits</td></tr>
+<tr><td>Root-cause agent (AI + rules)</td><td>Failing hop, cause, evidence, confidence</td><td>Knowledge-base rules, the AI's list of services and actions</td></tr>
+<tr><td>Policy engine</td><td>Most specific rule wins; escalate by default</td><td>The policy table</td></tr>
+<tr><td>Recovery actions</td><td>Retry, reroute, new login, fix address, other warehouse, rebook, escalate</td><td>Endpoints, spare instances, warehouses, the 48-hour rebooking window</td></tr>
+<tr><td>Incident clustering</td><td>Groups failures with the same signature</td><td>Time windows (90 s active, 300 s gap)</td></tr>
+<tr><td>Storage + audit, saved AI answers</td><td>Incidents, append-only audit, answer replay</td><td>The database engine</td></tr>
+<tr><td>Scenario catalogue + fault injector</td><td>Live walkthroughs of business problems</td><td>The problems and their fault switches</td></tr>
+</table>
+
+<h2>3.2 Architectural Frameworks Used</h2>
+<p>No in-house framework repository was available, so the design follows two well-known patterns: <b>microservices over HTTP/JSON</b> for the pipeline, and a <b>detect → diagnose → decide → act → verify</b> control loop (known as MAPE-K) for Sentinel. FastAPI is the framework for all nine service processes.</p>
+
+<h2>3.3 Open Source and Third-Party Products</h2>
+<table class="grid">
+<tr><th>Product</th><th>Used for</th><th>Licence</th></tr>
+<tr><td>Python 3.11+</td><td>Programming language</td><td>PSF</td></tr>
+<tr><td>FastAPI</td><td>Web services, automatic API docs at /docs</td><td>MIT</td></tr>
+<tr><td>Uvicorn</td><td>Runs the web services</td><td>BSD-3-Clause</td></tr>
+<tr><td>httpx</td><td>Services calling each other and outside APIs</td><td>BSD-3-Clause</td></tr>
+<tr><td>Pydantic v2</td><td>Checking the shape of all data</td><td>MIT</td></tr>
+<tr><td>SQLite (built into Python)</td><td>Incidents and audit trail</td><td>Public domain</td></tr>
+<tr><td>Anthropic Python SDK</td><td>Talking to Claude</td><td>MIT</td></tr>
+<tr><td>pytest, ruff</td><td>Tests and code checks (development only)</td><td>MIT</td></tr>
+<tr><td>Anthropic Claude API</td><td>First AI for diagnosis and address reading</td><td>Commercial API, paid per use</td></tr>
+<tr><td>Google Gemini API</td><td>Second AI</td><td>Commercial API with a free tier</td></tr>
+<tr><td>India Post pincode API</td><td>The correct pincode for an address</td><td>Free public API</td></tr>
+</table>
+<p>All libraries are permissive, so there are no copyleft obligations. Dependencies are declared once, in <i>pyproject.toml</i>. AI keys come from environment variables and are never stored in the code, the repository or the Docker image. All diagrams and screenshots in this document were made by the team from the working product.</p>
+
+<!-- ════════════════════════════ 4 ════════════════════════════ -->
+<h1>4 System Architecture</h1>
+<p>Sentinel sits <b>beside</b> the order pipeline, not inside it: services report what they do, and Sentinel acts only through the services' own endpoints. The views below follow the template: overview, logical, use case, implementation, process and deployment.</p>
+
+<h2>4.1 Overview</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Think of a hospital. Each patient (an order) is connected to monitors (events). A nurse watches every monitor at once (Sentinel). When an alarm goes off, the doctor (the AI) suggests a diagnosis, but <b>hospital rules</b> (the policy engine) decide what the nurse may do alone and what needs a senior doctor (the operator). Everything goes in the patient's chart (the audit trail).</td></tr></table>
+<p class="fig"><img src="images/fig_big_picture.png" width="640"></p>
+<p class="cap">Figure 2. The big picture: six order services, with Sentinel watching beside them.</p>
+<p>The system has three tiers, as the template recommends (Figure 3):</p>
+<ul>
+<li><b>User interface:</b> the operator dashboard, a plain HTML/JavaScript page on port 3000.</li>
+<li><b>Business services:</b> Sentinel core on port 9000, which detects, diagnoses, decides and recovers; the six simulated order services; and the fault injector.</li>
+<li><b>Data:</b> SQLite for incidents and the audit trail, memory for order timelines and learned timings, and a file of saved AI answers.</li>
+</ul>
+<p class="fig"><img src="images/fig_tiers.png" width="620"></p>
+<p class="cap">Figure 3. Three tiers: user interface, business services, data.</p>
+<p class="fig"><img src="images/dash_overview.png" width="620"></p>
+<p class="cap">Screenshot 1. The operator dashboard's Overview: totals, the live pipeline (Provisioning shown with an active fault), grouped incidents and an early SLA warning.</p>
+<table class="story"><tr><td><span class="story-tag">Story: one laptop order</span> Priya orders a laptop. (1) The <b>gateway</b> accepts it and gives it an order id. (2) <b>Order management</b> records it. (3) <b>Inventory</b> reserves a laptop in the Mumbai warehouse. (4) <b>Payment</b> tries to charge her card, but the payment provider times out. (5) The payment service tells Sentinel. Sentinel spots the failure in 0.07 seconds, the AI says "a temporary timeout, safe to retry", the policy agrees because the retry carries the same receipt number, and Sentinel retries. (6) The charge goes through once, <b>shipping</b> books the courier and <b>notification</b> sends Priya her confirmation. She never knew anything went wrong.</td></tr></table>
+
+<h2>4.2 Logical/Functional View</h2>
+<p>Inside Sentinel, a failure moves through one chain of components, each a separate module with a narrow job (Figure 4). Two detectors feed the chain: the <b>failure detector</b> checks every incoming event, and the <b>stage watcher</b> finds stages that are taking too long while they are still running. The root-cause agent only <i>recommends</i>; the policy engine decides.</p>
+<p class="fig"><img src="images/fig_logical.png" width="640"></p>
+<p class="cap">Figure 4. Logical view: the components inside Sentinel core and how a failure flows through them.</p>
+<table class="grid">
+<tr><th>Component</th><th>Its one job</th></tr>
+<tr><td>Telemetry collector</td><td>Keeps one timeline of events per order</td></tr>
+<tr><td>Failure detector</td><td>Spots errors (e.g. HTTP 500/504/429/401) and business rejections (e.g. out of stock)</td></tr>
+<tr><td>Stage watcher</td><td>Learns how long each stage normally takes and warns before a time limit is broken</td></tr>
+<tr><td>Root-cause agent</td><td>Names the failing hop, cause, evidence and confidence (AI first, rules as back-up)</td></tr>
+<tr><td>Policy engine</td><td>Decides: fix automatically, or hand to a person (Figure 9)</td></tr>
+<tr><td>Recovery actions</td><td>Retry, reroute, refresh login, fix address, other warehouse, rebook install, escalate</td></tr>
+<tr><td>Verify</td><td>Checks the order really completed after a fix</td></tr>
+<tr><td>Storage + audit, clustering, feedback</td><td>Records everything, groups repeats of one outage into one incident, counts which fixes worked</td></tr>
+</table>
+<p class="fig"><img src="images/dash_rootcause.png" width="620"></p>
+<p class="cap">Screenshot 2. Real diagnoses by Gemini: what went wrong, the evidence, the AI's reasoning, a confidence score, and whether the rule engine agrees.</p>
+
+<h2>4.3 Use Case View</h2>
+<p>Three people (actors) use the system, and Sentinel itself acts as a fourth, automatic actor (Figure 5). The <b>order channel</b> places orders. The <b>operator</b> watches the dashboard and decides escalated cases. The <b>evaluator</b> (a presenter or the test harness) runs scenarios and scores the results.</p>
+<p class="fig"><img src="images/fig_use_cases.png" width="600"></p>
+<p class="cap">Figure 5. Use case view: who does what. Green use cases run with no person involved.</p>
+<h3>Business scenarios</h3>
+<p>Sentinel is shown on 18 problems that real retail and telecom customers meet, one for every fault the simulator can inject. Each runs live from the dashboard's Scenarios tab (Screenshot 3).</p>
+<table class="grid">
+<tr><th>#</th><th>Business problem</th><th>Fails at</th><th>Sentinel's response</th><th>Who resolves</th></tr>
+<tr><td>1</td><td>Wrong pincode on the delivery address</td><td>Provisioning</td><td>Corrects it with India Post, resubmits once</td><td>Sentinel</td></tr>
+<tr><td>2</td><td>Item sold out at the nearest warehouse</td><td>Inventory</td><td>Reserves it at another warehouse</td><td>Sentinel</td></tr>
+<tr><td>3</td><td>No engineer free for the installation slot</td><td>Provisioning</td><td>Rebooks the earliest slot within 48 h, tells the customer</td><td>Sentinel</td></tr>
+<tr><td>4</td><td>Payment gateway times out</td><td>Payment</td><td>Retries with the same idempotency key</td><td>Sentinel</td></tr>
+<tr><td>5</td><td>Charged, but the app shows an error</td><td>Payment</td><td>Retry replays the first charge: no double charge</td><td>Sentinel</td></tr>
+<tr><td>6</td><td>Flash-sale traffic overloads stock checks</td><td>Inventory</td><td>Throttles, reroutes to the spare instance</td><td>Sentinel</td></tr>
+<tr><td>7</td><td>Order placed, but no confirmation message</td><td>Notification</td><td>Resends the confirmation</td><td>Sentinel</td></tr>
+<tr><td>8</td><td>Payment declined: over the credit limit</td><td>Payment</td><td>Escalates with the diagnosis filled in</td><td>Operator</td></tr>
+<tr><td>9</td><td>Customer submitted the order twice</td><td>Order management</td><td>Escalates: a person picks which to keep</td><td>Operator</td></tr>
+<tr><td>10</td><td>Activation stuck past its SLA</td><td>Provisioning</td><td>Warns before the breach, then escalates</td><td>Operator</td></tr>
+<tr><td>11</td><td>Payment processor crashes mid-checkout</td><td>Payment</td><td>Retries with back-off and the same key</td><td>Sentinel</td></tr>
+<tr><td>12</td><td>Stock system briefly unavailable</td><td>Inventory</td><td>Waits, then retries</td><td>Sentinel</td></tr>
+<tr><td>13</td><td>Activation gateway doesn't respond</td><td>Provisioning</td><td>Retries the activation</td><td>Sentinel</td></tr>
+<tr><td>14</td><td>Order system errors on submit</td><td>Order management</td><td>Resubmits with the same order id</td><td>Sentinel</td></tr>
+<tr><td>15</td><td>Login between systems has expired</td><td>Payment</td><td>Fetches a fresh token, retries</td><td>Sentinel</td></tr>
+<tr><td>16</td><td>Courier system rejects the address format</td><td>Provisioning</td><td>Normalises the address, resubmits once</td><td>Sentinel</td></tr>
+<tr><td>17</td><td>Order system slow to accept orders</td><td>Order management</td><td>Flags the slowdown, escalates</td><td>Operator</td></tr>
+<tr><td>18</td><td>Payment takes too long to confirm</td><td>Payment</td><td>Warns before the breach, then escalates</td><td>Operator</td></tr>
+</table>
+<p class="fig"><img src="images/dash_scenarios_out_of_stock.png" width="620"></p>
+<p class="cap">Screenshot 3. The Scenarios tab: each problem explains what the customer sees, why it happens, life without and with Sentinel, and runs live with one click.</p>
+<p><b>How the scenarios are staged.</b> The six services are simulated, but each has a built-in fault switch that makes it fail the way a real system would: an HTTP error, a rejection with a business reason, or a stage that runs too long. The fault injector flips one switch. Sentinel is never told: it only sees the events the services send, exactly as it would from real systems, and the evaluation marks it against a ground-truth log it cannot read. Recovery uses real alternative paths: a second warehouse, a calendar of engineer slots, a payment ledger and an identity service.</p>
+
+<h2>4.4 Implementation/System View</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> The code is split into four boxes that never mix (Figure 6). The <b>product</b> (sentinel/) is kept strictly apart from the <b>practice pitch</b> it plays on (simulator/), like a car kept apart from the test track. A test fails if anyone breaks that rule.</td></tr></table>
+<p class="fig"><img src="images/fig_code_map.png" width="620"></p>
+<p class="cap">Figure 6. Implementation view: the code's packages and the one rule between them.</p>
+<table class="grid">
+<tr><th>Package / module</th><th>Responsibility</th></tr>
+<tr><td>sentinel/config.py</td><td>Service addresses (OFS_URL_&lt;SERVICE&gt;), time limits, operator key, idempotency-key format</td></tr>
+<tr><td>sentinel/api/</td><td>Web routes: telemetry (from services), dashboard views, operator decisions</td></tr>
+<tr><td>sentinel/pipeline.py</td><td>For each event: detect → diagnose → policy → recover → record; the stage-watcher loop</td></tr>
+<tr><td>sentinel/state.py</td><td>In-memory views, rebuilt from SQLite at start-up</td></tr>
+<tr><td>sentinel/telemetry/, detection/</td><td>Event models and timelines; failure detector and stage watcher</td></tr>
+<tr><td>sentinel/analysis/</td><td>AI diagnosis with checks, rule knowledge base, incident clustering</td></tr>
+<tr><td>sentinel/resolution/</td><td>Policy engine, resolution engine, address reading, actions/ (one file per fix)</td></tr>
+<tr><td>sentinel/llm.py, llm_check.py, llm_memory.py</td><td>AI provider chain, pre-demo key check, saved AI answers</td></tr>
+<tr><td>sentinel/storage.py, feedback/</td><td>SQLite incidents and audit; success rate per action</td></tr>
+<tr><td>simulator/</td><td>The six services, the fault injector (17 faults), the 18 scenarios and their live runner</td></tr>
+<tr><td>dashboard/index.html</td><td>The operator UI, one file, no build step; tabs open directly by link (e.g. #scenarios)</td></tr>
+<tr><td>evaluation/</td><td>Scenario runner and scoring against ground truth</td></tr>
+<tr><td>tests/, .github/workflows/ci.yml</td><td>88 unit tests including the layering guard; lint and tests on every push</td></tr>
+</table>
+
+<h2>4.5 Process/Thread View</h2>
+<p>Each service is its own operating-system process. Inside Sentinel two things run at the same time: request handlers process each event as it arrives, and a background task checks every in-progress order four times a second. Either can raise a failure, and both hand it to the same per-failure pipeline, which runs as its own task so one slow AI answer never holds up other orders. Figure 7 shows the steps and their timing for the laptop order whose payment timed out.</p>
+<p class="fig"><img src="images/fig_sequence.png" width="640"></p>
+<p class="cap">Figure 7. Process view: what happens, in order, when a payment times out (about 3 seconds end to end).</p>
+<p>A guard marks each failure as "being handled" <i>before</i> any waiting happens, so the events produced by a recovery cannot start a second recovery of the same failure.</p>
+<p class="fig"><img src="images/dash_live.png" width="620"></p>
+<p class="cap">Screenshot 4. Live Events: every event from every service, as it happens.</p>
+
+<h2>4.6 Deployment View</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Everything runs on one computer, started by one command. Only Sentinel ever talks to the internet, and only to ask the AI or India Post (Figure 8).</td></tr></table>
+<p class="fig"><img src="images/fig_deployment.png" width="620"></p>
+<p class="cap">Figure 8. Deployment view: one computer or one Docker container, ten processes, three outside APIs.</p>
+<p>The POC deploys to a single node: a developer machine (<i>py run.py</i>) or one Docker container (<i>docker compose up --build</i>). The ./data folder is mounted as a volume so incidents, the audit trail and saved AI answers survive restarts. AI keys enter as environment variables at run time; with none set, the same deployment runs on saved answers and the rule engine.</p>
+
+<!-- ════════════════════════════ 5 ════════════════════════════ -->
+<h1>5 General Architecture for Core Technical Services</h1>
+<p>Each core service was built rather than bought, using the Python standard library or one small open-source package, to keep the POC to one command and no extra infrastructure.</p>
+
+<h2>5.1 Persistence</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Sentinel keeps a diary that can only be written in, never erased: every decision, who made it and why.</td></tr></table>
+<table class="grid">
+<tr><th>Store</th><th>Holds</th><th>Written</th></tr>
+<tr><td>SQLite table <i>incidents</i></td><td>One record per incident: failure, diagnosis, resolution, operator decision</td><td>On every handled failure; updated on operator decisions</td></tr>
+<tr><td>SQLite table <i>audit</i></td><td>Time, actor, action, order id, detail</td><td>Append-only; never cleared, and a reset is itself recorded</td></tr>
+<tr><td>data/llm_memory.json</td><td>Saved AI answers per failure signature and per address</td><td>After every successful AI answer; kept in git</td></tr>
+<tr><td>Memory</td><td>Order timelines, learned stage timings, dashboard views</td><td>Rebuilt from SQLite at start-up</td></tr>
+</table>
+<p><b>Trade-off.</b> SQLite needs no server and survives restarts but allows one writer at a time on one computer. Production would use PostgreSQL plus an event store; all access goes through <i>sentinel/storage.py</i>, so callers do not change.</p>
+<p class="fig"><img src="images/dash_audit.png" width="620"></p>
+<p class="cap">Screenshot 5. The Audit Trail: who acted (detector, Gemini, policy engine, operator), what, and when.</p>
+
+<h2>5.2 Inter-process Communication</h2>
+<p>All processes talk over HTTP with JSON messages. The order pipeline is a chain of calls (gateway → OMS → inventory → payment → provisioning → notification). Every service also sends events to Sentinel's <i>POST /telemetry/event</i>: one when it starts a step and one when it finishes or fails. Sending an event never waits more than 1 second, so even if Sentinel is down an order is never blocked.</p>
+<p><b>Alternative considered.</b> A message broker (Kafka, RabbitMQ) would decouple services and survive Sentinel restarts, but adds infrastructure the POC does not need. It is the first step on the production path (section 6).</p>
+
+<h2>5.3 Authentication and Authorization</h2>
+<ul>
+<li><b>Local isolation:</b> <i>run.py</i> binds every service to 127.0.0.1, so only the computer running it can reach the dashboard and APIs.</li>
+<li><b>Operator key:</b> on any shared or hosted deployment, set SENTINEL_OPERATOR_KEY; every operator action then requires it, and the dashboard asks for it once.</li>
+<li><b>Service-to-service logins</b> are simulated: under the "expired login" fault a service accepts only a current token, which Sentinel's token-refresh action fetches.</li>
+<li><b>Secrets:</b> AI keys are read from the environment and never logged, committed or built into the image.</li>
+<li><b>Gaps:</b> read endpoints are open and any website origin is allowed; production needs company sign-in (SSO) with roles (section 6).</li>
+</ul>
+
+<h2>5.4 Error Handling</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Three questions decide whether Sentinel may fix something by itself. If the answer to any of them is "not sure", a person decides (Figure 9).</td></tr></table>
+<p class="fig"><img src="images/fig_policy.png" width="640"></p>
+<p class="cap">Figure 9. The policy engine's decision: fix automatically, or hand it to a person.</p>
+<ul>
+<li>A service can reply "200 OK" with the real error inside the message, so a fix only counts as successful after both the status code and the message are checked.</li>
+<li>Retries are limited: 3 attempts, waiting 1 s then 2 s; after that the case goes to an operator with the last error.</li>
+<li>AI answers must match a fixed JSON format; unknown services or actions, timeouts and provider errors fall back to saved answers or rules; confidence below 50% becomes "escalate".</li>
+<li>The stage-watcher loop catches and logs any error, so it never stops.</li>
+</ul>
+<p class="fig"><img src="images/dash_failures.png" width="620"></p>
+<p class="cap">Screenshot 6. Failures: every detected failure, its type, the service and the error.</p>
+
+<h2>5.5 Logging</h2>
+<p>Three layers: console logs from every process, coloured per service by <i>run.py</i>; the append-only audit table, which records who acted (detector, stage watcher, Claude, Gemini, rules, policy engine, operator), what and why (Screenshot 5); and the ground-truth log each simulated service keeps of the failures it really produced, read only by the evaluation.</p>
+
+<h2>5.6 Transaction Management</h2>
+<table class="plain"><tr><td><span class="tag">In plain words</span> Imagine you pay at a shop, but the receipt printer jams. Did you pay? If you pay again, you might pay twice. Sentinel solves this with a <b>receipt number</b> (an idempotency key): every try carries the same number, so the payment service says "I already charged this one" instead of charging again (Figure 10).</td></tr></table>
+<p class="fig"><img src="images/fig_idempotency.png" width="640"></p>
+<p class="cap">Figure 10. How the same key on every try means exactly one charge.</p>
+<p>There is no distributed transaction across services; each step commits its own work. Every call carries an Idempotency-Key built from the order and the service (idem-&lt;order_id&gt;-&lt;service&gt;), so the first call and every recovery share it. The payment service records every charge in a ledger and replays the first result for a repeated key. The "charged, reply lost" fault proves it: <b>0 of 111 charged orders were charged twice</b>.</p>
+<table class="warn"><tr><td><span class="warn-tag">Honest note</span> Undoing a whole order (refund the payment, put the stock back, cancel the order) when it can never be delivered is <b>not built yet</b>. Today the operator's "cancel" decision is recorded in the audit trail. The undo flow, run in reverse with the same keys after a person approves, is the Stage 3 design shown in our pitch deck.</td></tr></table>
+<p class="fig"><img src="images/dash_resolve.png" width="620"></p>
+<p class="cap">Screenshot 7. Resolutions: what Sentinel did for each failure and whether the order recovered.</p>
+
+<h2>5.7 Other Applicable Technical Services</h2>
+<ul>
+<li><b>Installation:</b> <i>py run.py</i> starts everything; <i>docker compose up --build</i> runs it in one container.</li>
+<li><b>Fault tolerance:</b> AI → saved answers → rules; rate-limited AI providers are skipped until their quota resets; inventory has a spare instance to reroute to.</li>
+<li><b>Caching:</b> addresses and diagnoses are cached (one AI call per kind of failure, reused for 10 minutes), and every AI answer is saved for replay.</li>
+<li><b>Validation:</b> every endpoint checks its input with Pydantic; AI output is checked against a schema.</li>
+<li><b>Fault injection:</b> 17 named faults, each persistent, flaky (a chosen rate) or transient (first attempt only). Every fault has a business scenario (section 4.3).</li>
+<li><b>Feedback:</b> the success rate of each action is recorded and shown (Screenshot 8); using it to change decisions is Stage 3.</li>
+</ul>
+<p class="fig"><img src="images/dash_policy.png" width="620"></p>
+<p class="cap">Screenshot 8. Policies: which actions may run automatically and which always need a person.</p>
+<p class="fig"><img src="images/dash_inject.png" width="620"></p>
+<p class="cap">Screenshot 9. Inject Fault: the switches the evaluation and demos use to make a service fail on purpose.</p>
+
+<!-- ════════════════════════════ 6 ════════════════════════════ -->
+<h1>6 Risks/Limitation</h1>
+<table class="plain"><tr><td><span class="tag">In plain words</span> What could go wrong, what we already do about it, and what we will do next. The biggest honest limit: so far Sentinel has only been tested on problems we created ourselves, one at a time.</td></tr></table>
+<table class="grid">
+<tr><th>Risk or limitation</th><th>Impact</th><th>What we do now</th><th>Planned</th></tr>
+<tr><td>Scores come from single, self-injected faults</td><td>100% detection may not hold for real or overlapping failures</td><td>Ground truth recorded by the services, not Sentinel; flaky and persistent variants</td><td>Overlapping and noisy scenarios; public trace datasets</td></tr>
+<tr><td>One computer, timelines in memory</td><td>Timelines lost on restart; no scaling out</td><td>Incidents, audit and saved AI answers persisted</td><td>Event broker + PostgreSQL</td></tr>
+<tr><td>AI answer can be wrong</td><td>A wrong action recommended</td><td>AI only recommends; policy decides; schema checks; under 50% escalates; 97.8% agreement with rules</td><td>Track AI vs outcome per incident</td></tr>
+<tr><td>AI quota, slowness or outage</td><td>Slow or missing AI diagnosis</td><td>12 s timeout, Claude → Gemini → saved answers → rules, key rotation</td><td>Self-hosted back-up model</td></tr>
+<tr><td>Feedback loop only records</td><td>Choices do not yet improve with experience</td><td>Success rates per action shown on the dashboard</td><td>Feed outcomes into diagnosis and policy (Stage 3)</td></tr>
+<tr><td>No automatic undo of a whole order</td><td>An undeliverable, paid order needs manual refund and stock release</td><td>Escalated with diagnosis; decision audited</td><td>Undo flow with operator approval (Stage 3)</td></tr>
+<tr><td>Weak operator sign-in, open CORS</td><td>On a network, anyone could approve an incident</td><td>Bound to 127.0.0.1 locally; optional operator key</td><td>SSO with roles, origin allow-list</td></tr>
+<tr><td>Address fixes need a free public API</td><td>Lookups fail if India Post is down</td><td>Unresolvable addresses escalate rather than guess</td><td>Local pincode directory cache</td></tr>
+<tr><td>Long outages cannot be fixed automatically</td><td>Orders wait for a person</td><td>Escalation with a pre-filled diagnosis</td><td>Circuit breaker and queued replay once healthy</td></tr>
+<tr><td>Charge-once proven for payment only</td><td>Other steps could repeat work</td><td>Keys sent on every recovery call</td><td>Ledgers for provisioning and notification</td></tr>
+</table>
+
+<!-- ════════════════════════════ 7 ════════════════════════════ -->
+<h1>7 Alternative Solutions Considered</h1>
+<p>The chosen design is a hybrid: an AI reads the order's timeline and recommends, a rule-based policy engine decides, and fixed recovery actions do the work. Each alternative was weighed against the "first, do no harm" goal (section 2.10).</p>
+<table class="grid">
+<tr><th>Alternative</th><th>Why it was attractive</th><th>Why it was not chosen</th></tr>
+<tr><td>A fully autonomous AI agent that chooses and runs actions</td><td>Most flexible; handles unseen failures</td><td>No hard guarantee against a harmful action on money or stock; not auditable enough</td></tr>
+<tr><td>Rules only, no AI</td><td>Predictable, free, fast</td><td>Cannot read messy input such as addresses without commas; every new pattern needs a new rule. Kept as the back-up</td></tr>
+<tr><td>Retries in a service mesh or API gateway (Istio, Envoy)</td><td>No custom code for blips</td><td>Blind to business rejections, address fixes, logins and policy; no diagnosis or audit</td></tr>
+<tr><td>Offline-trained anomaly or classification models</td><td>Strong with lots of history</td><td>No real data allowed; online timing baselines learn from healthy runs with no training set</td></tr>
+<tr><td>Let the AI supply the corrected pincode</td><td>One step, no outside API</td><td>An AI can produce a plausible but wrong pincode; India Post stays the source of truth</td></tr>
+<tr><td>Message broker (Kafka) between services and Sentinel</td><td>Decoupling, replay, scale</td><td>Too much infrastructure for a 4-week POC. Chosen for production</td></tr>
+<tr><td>Agent frameworks and a vector database (LangChain, Chroma)</td><td>Search over past incidents</td><td>Not needed for Stage 2; considered for the Stage 3 learning loop</td></tr>
+<tr><td>A new random idempotency key for each retry</td><td>Simple</td><td>The first call had a different key, so a charge whose reply was lost would repeat. Replaced by a key built from the order</td></tr>
+</table>
+
+<!-- ════════════════════════════ APPENDIX ════════════════════════════ -->
+<h1>Appendix</h1>
+
+<h2>1. Expected Software Response</h2>
+<p>For each injected fault the expected response is fixed by the policy; the evaluation checks that Sentinel did exactly this. Full run of 30 Nov 2026: seed 42, 128 orders, 20 scenarios, 91 real failures.</p>
+<table class="grid">
+<tr><th>Scenario (fault rate)</th><th>Expected Sentinel response</th><th>Auto-fixed</th><th>Mean time to fix</th></tr>
+<tr><td>Item sold out at one warehouse (1.0)</td><td>Reserve at another warehouse</td><td>5/5</td><td>1.1 s</td></tr>
+<tr><td>No engineer for the install slot (1.0)</td><td>Rebook the earliest slot within 48 h</td><td>5/5</td><td>0.8 s</td></tr>
+<tr><td>Payment gateway 504 (0.5)</td><td>Retry with the same key</td><td>5/6</td><td>3.4 s</td></tr>
+<tr><td>Payment processor 500 (0.5)</td><td>Retry</td><td>6/6</td><td>3.4 s</td></tr>
+<tr><td>Charged, reply lost (1.0)</td><td>Retry; payment replays the first charge</td><td>4/5 †</td><td>4.0 s</td></tr>
+<tr><td>Expired service login 401 (1.0)</td><td>Refresh the token, retry</td><td>5/5</td><td>2.8 s</td></tr>
+<tr><td>Inventory 503 (0.5)</td><td>Retry after waiting</td><td>5/6</td><td>3.2 s</td></tr>
+<tr><td>Inventory rate limit 429 (1.0)</td><td>Throttle, reroute to the spare</td><td>6/6</td><td>2.3 s</td></tr>
+<tr><td>Order system 500 (0.5)</td><td>Retry with the same order id</td><td>3/4</td><td>2.3 s</td></tr>
+<tr><td>Activation gateway 504 (0.5)</td><td>Retry</td><td>3/4</td><td>2.1 s</td></tr>
+<tr><td>Confirmation SMS/email 500 (0.5)</td><td>Resend</td><td>2/3</td><td>1.7 s</td></tr>
+<tr><td>Address format rejected (0.5)</td><td>Normalise the address, resubmit once</td><td>1/4 ‡</td><td>6.0 s</td></tr>
+<tr><td>Real wrong pincodes + one garbage address</td><td>Fix the pincodes; escalate the garbage one</td><td>5/6</td><td>7.0 s</td></tr>
+<tr><td>Payment 504, long outage (1.0)</td><td>Retry 3 times, then escalate</td><td>0/5, all escalated (as designed)</td><td>—</td></tr>
+<tr><td>Credit limit exceeded</td><td>Escalate: a financial decision</td><td>Escalated by policy</td><td>—</td></tr>
+<tr><td>Duplicate order</td><td>Escalate: a person picks which to keep</td><td>Escalated by policy</td><td>—</td></tr>
+<tr><td>Order, payment, activation delays</td><td>Warn early, flag the breach, escalate</td><td>Escalated; 12/12 warned early</td><td>—</td></tr>
+<tr><td>No fault (baseline)</td><td>Do nothing</td><td>0 false alarms</td><td>—</td></tr>
+</table>
+<p class="small">† The AI once escalated a lost-reply payment, fearing a double charge: safe but unnecessary. Its instructions now explain why the retry is safe; a re-run scored 5/5. ‡ The injected fault also rejects half of the corrected resubmits whatever the address, so this figure understates the fix.</p>
+
+<h2>2. Performance Bounds</h2>
+<table class="grid">
+<tr><th>Metric</th><th>Target</th><th>Measured</th></tr>
+<tr><td>Detection precision / recall</td><td>High per failure type</td><td><b>100% / 100%</b> (91 failures)</td></tr>
+<tr><td>Root-cause accuracy (hop + action)</td><td>High</td><td><b>98.9%</b></td></tr>
+<tr><td>False-auto-action rate</td><td>Near zero</td><td><b>0%</b> (0 of 68 automatic actions)</td></tr>
+<tr><td>Hard failures sent to a person</td><td>100%</td><td><b>100%</b></td></tr>
+<tr><td>Recoverable failures fixed automatically</td><td>As many as safe</td><td>78.6% (55 of 70; most of the rest by design: a long outage and flaky retries)</td></tr>
+<tr><td>Time to detect, mean / median</td><td>Under 1 s</td><td><b>0.071 s</b> / 0.049 s</td></tr>
+<tr><td>Time to fix, mean / median</td><td>A few seconds</td><td><b>3.0 s</b> / 2.7 s</td></tr>
+<tr><td>SLA breaches predicted before they happened</td><td>Before the breach</td><td><b>12 of 12</b>, on average 5.8 s early</td></tr>
+<tr><td>Double charges</td><td>Zero</td><td><b>0</b> of 111 charged orders</td></tr>
+<tr><td>AI and rule engine agreement</td><td>High</td><td>97.8% of the AI's diagnoses</td></tr>
+<tr><td>AI call time limit</td><td>Recovery never waits on AI</td><td>12 s, then saved answers or rules</td></tr>
+</table>
+<p class="fig"><img src="images/dash_feedback.png" width="620"></p>
+<p class="cap">Screenshot 10. Feedback Loop: success rates per action, recorded from every resolved failure.</p>
+
+<h2>3. Identification of Critical Components</h2>
+<ul>
+<li><b>Policy engine:</b> the single gate between a recommendation and an action. A wrong rule could allow a money action automatically.</li>
+<li><b>Retry action and idempotency keys:</b> the path that could charge a customer twice.</li>
+<li><b>Handled-failure guard:</b> without it, a recovery's own events start a retry loop.</li>
+<li><b>AI root-cause wrapper:</b> its format checks, confidence floor and fallbacks keep AI mistakes from becoming actions.</li>
+<li><b>Stage watcher:</b> the only detector for orders that hang without ever reporting back.</li>
+<li><b>Storage and audit:</b> the record that lets every decision be explained afterwards.</li>
+</ul>
+<p>Each has unit tests (88 in total, all passing on 3 Dec 2026) and is exercised by the evaluation harness.</p>
+
+<h2>4. Review Comments on Architectural POC</h2>
+<table class="grid">
+<tr><th>Comment (mentor connect 1, 30 Nov 2026)</th><th>Response</th></tr>
+<tr><td>Show the top issues customers face, as scenarios in a realistic business setting</td><td>Scenarios tab: 18 business problems, one per fault, each explained and run live (section 4.3)</td></tr>
+<tr><td>Make sure the demo works correctly</td><td>All 18 scenarios run end to end; transient faults make every walkthrough repeatable; saved AI answers keep the AI diagnosis visible even without quota</td></tr>
+<tr><td>Focus on the architecture document and the presentation</td><td>This version 2.0 of the document, with diagrams and screenshots, and a 5-slide animated pitch deck with a click-by-click script</td></tr>
+</table>
+<p>Next connects: 4 Dec, 8 Dec and 14 Dec 2026 (final Stage 2 submission).</p>
+
+<h2>5. Justification of Changes to Existing Architecture</h2>
+<table class="grid">
+<tr><th>Change</th><th>Reason</th></tr>
+<tr><td>Saved AI answers, replayed when no AI can answer</td><td>A demo or an outage must not lose the AI's explanation when the free quota runs out</td></tr>
+<tr><td>Scenarios tab with 18 business walkthroughs</td><td>Mentor feedback: show real-world issues in a business setting, live and repeatable</td></tr>
+<tr><td>Other-warehouse and rebooking actions</td><td>Stock-outs and missing engineers were always escalated, though a safe automatic fix exists before payment or within 48 h</td></tr>
+<tr><td>Transient faults and recovery-attempt marking</td><td>A live demo of a blip must show the retry succeeding every time, not by chance</td></tr>
+<tr><td>Stage watcher with learned timings</td><td>Delays were only seen after a slow stage finished, and never if it hung; now breaches are predicted 5.8 s early on average</td></tr>
+<tr><td>AI diagnosis with rule fallback</td><td>Rules alone could not explain new failures or read messy addresses</td></tr>
+<tr><td>Incident clustering</td><td>One outage produced dozens of identical alerts</td></tr>
+<tr><td>SQLite persistence and audit</td><td>Incidents were lost on restart and decisions could not be traced</td></tr>
+<tr><td>Operator approve / resolve / reject</td><td>Escalations had no way to be acted on from the dashboard</td></tr>
+<tr><td>Idempotency key built from the order, plus a payment ledger</td><td>A key made new for each retry did not match the original call, so a lost reply could lead to a double charge</td></tr>
+</table>
+
+</body>
+</html>

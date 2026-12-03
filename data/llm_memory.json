@@ -17,12 +17,12 @@
     "9 temple road, tirupati, 110001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796098270,
+      "_saved_at": 1796279357,
       "confidence": 0.9,
       "district": "Chittoor",
       "is_address": true,
       "locality": "",
-      "notes": "Pincode does not match Tirupati region, kept as provided",
+      "notes": "Pincode belongs to Delhi but address specifies Tirupati",
       "pincode_in_text": "110001",
       "state": "Andhra Pradesh",
       "street": "9 Temple Road",
@@ -33,12 +33,12 @@
     "api_error | inventory | 429 | too many requests — rate limit exceeded": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097854,
-      "cause": "Rate limit exceeded due to too many requests sent to the inventory service in a short window.",
+      "_saved_at": 1796279381,
+      "cause": "Rate limit exceeded on the inventory service due to too many requests.",
       "confidence": 1.0,
-      "evidence": "Timeline shows inventory service returned a 429 Too Many Requests status at 0.05s.",
+      "evidence": "The inventory service returned a 429 status code with the message Too Many Requests at 0.14s.",
       "failing_hop": "inventory",
-      "reasoning": "The inventory service explicitly rejected the request with a 429 rate limit error, which requires rerouting traffic to a fallback instance.",
+      "reasoning": "The inventory service hit a rate limit, which requires rerouting traffic to an alternate or fallback instance to proceed.",
       "suggested_action": "reroute"
     },
     "api_error | inventory | 503 | service unavailable — inventory db overloaded": {
@@ -99,23 +99,23 @@
     "api_error | payment | 504 | gateway timeout — payment provider unreachable": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097843,
-      "cause": "Gateway timeout when communicating with the external payment provider.",
+      "_saved_at": 1796279373,
+      "cause": "The payment provider experienced a timeout, returning a 504 Gateway Timeout error.",
       "confidence": 0.95,
-      "evidence": "The payment service recorded a 504 api_error indicating the payment provider was unreachable 0.07s after stage start.",
+      "evidence": "The payment service recorded an api_error with status=504 and message 'Gateway Timeout — payment provider unreachable' at 0.16s.",
       "failing_hop": "payment",
-      "reasoning": "A 504 gateway timeout is a transient upstream error. Safe to retry as requests carry idempotency keys.",
+      "reasoning": "A 504 gateway timeout is a transient error. Retrying is safe because the payment service uses idempotency keys to prevent double-charging.",
       "suggested_action": "retry"
     },
     "api_error | payment | 504 | gateway timeout — payment response lost after charge": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097849,
-      "cause": "Gateway timeout occurred while waiting for a response from the payment gateway after the charge was initiated.",
+      "_saved_at": 1796279375,
+      "cause": "The payment service experienced a gateway timeout after processing the charge.",
       "confidence": 0.95,
-      "evidence": "The payment service recorded an api_error with status 504 and the message 'Gateway Timeout — payment response lost after charge' at 0.08s.",
+      "evidence": "Timeline shows a payment api_error with status 504 and message indicating a timeout after charge.",
       "failing_hop": "payment",
-      "reasoning": "The payment service experienced a 504 gateway timeout, which is a transient error. Since idempotency keys are used, retrying is safe and will replay the result if the charge already went through.",
+      "reasoning": "A 504 gateway timeout is a transient error. Retrying with the idempotency key is safe because the payment service will return the previous result if the charge already succeeded.",
       "suggested_action": "retry"
     },
     "api_error | provisioning | 504 | gateway timeout — provisioning gateway unreachable": {
@@ -154,23 +154,23 @@
     "delay | provisioning | None | sla breach: provisioning still processing after #s (limit #s) — detected while in flight": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097882,
-      "cause": "Provisioning stage exceeded the 8-second SLA threshold, taking longer than expected.",
-      "confidence": 0.85,
-      "evidence": "Timeline shows provisioning stage started at 0.08s and the failure detected an SLA breach at 8.2s with the stage still in flight.",
+      "_saved_at": 1796279399,
+      "cause": "Provisioning stage exceeded the 8-second SLA threshold, taking longer than expected to complete.",
+      "confidence": 0.8,
+      "evidence": "The provisioning stage started at 0.22s and was detected as still processing after 8.1s, breaching the 8s limit.",
       "failing_hop": "provisioning",
-      "reasoning": "SLA breaches in provisioning require human intervention or escalation according to the policy engine when operations exceed time windows.",
+      "reasoning": "An SLA breach during provisioning requires human review to determine if the downstream fulfillment system is stuck or if manual intervention is needed.",
       "suggested_action": "escalate"
     },
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796098281,
-      "cause": "Item PROD_002 is out of stock at the primary Mumbai warehouse.",
-      "confidence": 1.0,
-      "evidence": "The inventory service explicitly rejected the order because available stock for PROD_002 at the Mumbai warehouse is 0 against a requested quantity of 1.",
+      "_saved_at": 1796279360,
+      "cause": "Product PROD_002 is out of stock at the primary Mumbai warehouse.",
+      "confidence": 0.95,
+      "evidence": "Inventory service returned an explicit rejection message stating available quantity is 0 for PROD_002 at the Mumbai warehouse.",
       "failing_hop": "inventory",
-      "reasoning": "Since the item is unavailable at the primary warehouse but nothing has been charged yet, the system should attempt to reserve the item at an alternative warehouse location.",
+      "reasoning": "The item is unavailable at the designated fulfillment center, so stock should be checked and reserved at an alternative warehouse location.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
@@ -187,12 +187,12 @@
     "rejection | payment | None | credit limit exceeded: order total # limit #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097864,
+      "_saved_at": 1796279386,
       "cause": "Credit limit exceeded: order total $149.99, limit $100.00",
       "confidence": 1.0,
-      "evidence": "Payment service explicitly rejected the order at 0.07s stating the customer's credit limit was exceeded.",
+      "evidence": "Payment service event order_rejected at 0.19s states credit limit exceeded.",
       "failing_hop": "payment",
-      "reasoning": "Financial limit rejections require human or credit department intervention, aligning with the escalation policy for credit issues.",
+      "reasoning": "Financial rejection due to credit limit exceeded requires a human decision or customer credit review.",
       "suggested_action": "escalate"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {
@@ -217,15 +217,26 @@
       "reasoning": "The error is caused by fixable incorrect data in the order address. Correcting the pincode or city and resubmitting will allow the provisioning phase to succeed.",
       "suggested_action": "enrich_resubmit"
     },
+    "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to supreme court# but address mentions '…'# address: '…'": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796279356,
+      "cause": "The shipping address contains a mismatched pincode and city combination.",
+      "confidence": 0.95,
+      "evidence": "Provisioning service rejected the order due to pincode '110001' not matching the city 'Tirupati'.",
+      "failing_hop": "provisioning",
+      "reasoning": "The address data is malformed or contradictory, which can be corrected and the order resubmitted.",
+      "suggested_action": "enrich_resubmit"
+    },
     "rejection | provisioning | None | no field engineer available for the booked installation slot (today# #-# pm) in this area": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097838,
-      "cause": "No field engineer is available for the requested installation time slot in the specified area.",
+      "_saved_at": 1796279365,
+      "cause": "No field engineer is available for the booked installation slot in the specified area.",
       "confidence": 1.0,
-      "evidence": "Provisioning service rejected the order with the explicit message 'No field engineer available for the booked installation slot (today, 2-4 PM) in this area' at 0.09s.",
+      "evidence": "Provisioning service emitted an order_rejected event with the reason stating no field engineer is available for today's 2-4 PM slot.",
       "failing_hop": "provisioning",
-      "reasoning": "The booked time slot lacks available engineering capacity, so the installation must be rescheduled to the earliest available slot and the customer notified.",
+      "reasoning": "The slot is currently fully booked, so the installation cannot proceed. The customer needs to be assigned the earliest available alternative slot.",
       "suggested_action": "reschedule"
     }
   }
