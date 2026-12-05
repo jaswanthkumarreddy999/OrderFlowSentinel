@@ -1981,9 +1981,27 @@ function liveView(s, run) {
   if (over && res && res.success) {
     const last = ev.length ? ev[ev.length - 1].timestamp : res.timestamp;
     const fixT = f ? Math.max(0, res.timestamp - (f.onset_ts || f.detected_at)).toFixed(1) : null;
-    result = `<div class="scn-result good"><b>Order completed — the customer never noticed.</b><br>
-      ${has('notification_sent') ? 'The confirmation reached the customer. ' : ''}Problem to fix: <b>${fixT} s</b> ·
+    const headline = res.action === 'cancel_refund'
+      ? 'Order cancelled and refunded — the customer was told at once.'
+      : res.action === 'rebook_delivery'
+        ? 'Order kept: delivery rebooked and the customer told the new date.'
+        : res.level === 'inform'
+          ? 'Order completed — Sentinel informed the people responsible.'
+          : 'Order completed — the customer never noticed.';
+    result = `<div class="scn-result good"><b>${headline}</b><br>
+      ${has('notification_sent') ? 'The customer received a message. ' : ''}Problem handled in <b>${fixT} s</b> ·
       whole order: <b>${Math.max(0, last - t0).toFixed(1)} s</b> · no human needed.</div>`;
+  } else if (over && res && res.level === 'ask' && String(res.result || '').startsWith('waiting')) {
+    result = `<div class="scn-result human"><b>One YES/NO question is waiting in the Inbox.</b><br>
+      This decision is too risky for Sentinel alone. The question says what happened, what Sentinel
+      recommends, and what happens if nobody answers in time. The customer has already been told.
+      <br><button class="op-btn" onclick="go(document.querySelector('.nb[onclick*=inbox]'),'inbox')">Open Inbox</button></div>`;
+  } else if (over && res && res.level === 'ask') {
+    result = `<div class="scn-result ${res.success ? 'good' : 'human'}"><b>Answered: ${esc(res.result || '')}</b><br>
+      A person answered Sentinel's YES/NO question, and Sentinel carried it out.</div>`;
+  } else if (over && res && res.level === 'inform') {
+    result = `<div class="scn-result human"><b>Sentinel informed the people responsible.</b><br>
+      ${esc(res.result || '')}</div>`;
   } else if (over && res) {
     result = `<div class="scn-result human"><b>Handed to a person, with the diagnosis already filled in.</b><br>
       ${has('order_activated') ? 'The order did finish, late — the operator reviews why the SLA was breached. ' : ''}

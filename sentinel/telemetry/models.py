@@ -26,7 +26,8 @@ class ResolutionAction(str, Enum):
     CREDIT_REVIEW   = "credit_review"       # over the credit limit → approve a small overage
     CLOSE_DUPLICATE = "close_duplicate"     # submitted twice → keep the first, close the copy
     EXPEDITE        = "expedite"            # stage too slow → update the customer, see it through
-    CANCEL_REFUND   = "cancel_refund"       # can't be delivered → refund, release stock, cancel
+    REBOOK_DELIVERY = "rebook_delivery"     # courier missed the date → book the next pickup
+    CANCEL_REFUND   = "cancel_refund"       # can't be delivered at all → refund, release, cancel
     NONE          = "none"
 
 

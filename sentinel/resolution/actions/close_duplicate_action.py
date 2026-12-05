@@ -16,6 +16,10 @@ from sentinel.telemetry.collector import collector
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
 
 
+# Only an order that order management accepted and passed on is a real original
+ACCEPTED_BY = {"inventory", "payment", "provisioning", "notification"}
+
+
 def earlier_twin(order_id: str, order_data: dict):
     """The most recent order with the same customer and product placed BEFORE this one."""
     mine = collector.get_order_events(order_id)
@@ -30,6 +34,8 @@ def earlier_twin(order_id: str, order_data: dict):
             continue
         if any(e.event == "order_rejected" and "uplicate" in (e.reason or "") for e in ev):
             continue                                 # itself a rejected copy
+        if not any(e.service in ACCEPTED_BY for e in ev):
+            continue                                 # not accepted (yet): may be a copy too
         if best is None or ev[0].timestamp > best[1]:
             best = (oid, ev[0].timestamp)
     return best[0] if best else None

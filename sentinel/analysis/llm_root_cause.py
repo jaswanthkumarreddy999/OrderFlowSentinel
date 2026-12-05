@@ -17,14 +17,17 @@ import time
 from typing import List
 
 from sentinel import llm, llm_memory
-from sentinel.telemetry.models import DetectedFailure, OrderEvent, RootCause, ResolutionAction
+from sentinel.telemetry.models import (
+    DetectedFailure, FailureType, OrderEvent, ResolutionAction, RootCause,
+)
 from sentinel.analysis.root_cause_agent import root_cause_agent as rule_agent
 
 SERVICES = ["api_gateway", "oms", "inventory", "payment", "provisioning", "notification"]
 ACTIONS = [a.value for a in ResolutionAction if a != ResolutionAction.NONE]
 MIN_CONFIDENCE = 0.5
 PLAYBOOK = {ResolutionAction.CREDIT_REVIEW, ResolutionAction.CLOSE_DUPLICATE,
-            ResolutionAction.EXPEDITE, ResolutionAction.CANCEL_REFUND}
+            ResolutionAction.EXPEDITE, ResolutionAction.CANCEL_REFUND,
+            ResolutionAction.REBOOK_DELIVERY}
 
 SYSTEM_PROMPT = """You are the root-cause analysis agent inside OrderFlow Sentinel, a reliability layer \
 for a multi-service order pipeline: api_gateway → oms → inventory → payment → provisioning → notification.
@@ -51,8 +54,10 @@ and informs Finance, and asks Finance only for a large one.
 order, closes the copy and tells the customer.
 - expedite: a stage is running past its SLA; Sentinel updates the customer, informs the operations \
 lead and watches the order through.
-- cancel_refund: the order cannot be delivered (e.g. no courier); Sentinel refunds, releases the \
-stock, cancels and tells the customer.
+- rebook_delivery: no courier can collect the order on the promised date; Sentinel books the next \
+pickup and tells the customer the new date (it refunds only if nothing can deliver within days).
+- cancel_refund: the order cannot be delivered at all; Sentinel refunds, releases the stock, \
+cancels and tells the customer.
 - escalate: only when none of the above fits or you are unsure.
 
 Act like an experienced operations agent: prefer the action a capable human operator would take \
@@ -178,6 +183,15 @@ def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCaus
         confidence = max(0.0, min(1.0, float(data.get("confidence", 0))))
     except (TypeError, ValueError):
         confidence = 0.0
+
+    # A slow stage is still running: retrying or rerouting it could do the work twice.
+    # For delays only "expedite" (see it through) or "escalate" are acceptable answers.
+    if failure.failure_type == FailureType.DELAY and action not in (
+            ResolutionAction.EXPEDITE.value, ResolutionAction.ESCALATE.value):
+        data = {**data, "reasoning": str(data.get("reasoning", "")).strip()
+                + f" [Sentinel does not {action} a stage that is still running: it expedites "
+                  f"instead.]"}
+        action = ResolutionAction.EXPEDITE.value
 
     # Older answers (and cautious models) say "escalate" for cases Sentinel's playbook now
     # handles like a human agent; use the playbook action when the AI is sure of the cause

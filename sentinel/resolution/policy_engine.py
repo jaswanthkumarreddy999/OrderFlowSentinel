@@ -204,6 +204,18 @@ POLICIES = [
     {
         "failure_type": FailureType.REJECTION,
         "service":      "provisioning",
+        "action":       ResolutionAction.REBOOK_DELIVERY,
+        "level":        "inform",
+        "auto_allowed": True,
+        "max_retries":  1,
+        "reason": (
+            "Keep the sale: book the next courier pickup within 3 days, tell the customer the "
+            "new date and inform field operations. Refund only if nothing can deliver it."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "provisioning",
         "action":       ResolutionAction.CANCEL_REFUND,
         "level":        "inform",
         "auto_allowed": True,

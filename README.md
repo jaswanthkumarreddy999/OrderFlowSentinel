@@ -194,10 +194,10 @@ Code: `sentinel/resolution/autonomy.py`, `sentinel/notify.py`, `sentinel/resolut
 | **Incident clustering** | Failures sharing a signature (service, type, code, message) are grouped into one incident, with how many orders it affected, how long it lasted, its severity and whether it is still active |
 | **LLM diagnosis** | Claude → Gemini → rules. See *AI Layer* below |
 | **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
-| **Acts like a human operator** | Three levels of autonomy, decided by risk: **fix it** (routine), **fix it, then inform** the owner (stock, appointments, small refunds or credit overages), or **ask first** (very risky: large refunds, big credit overrides, low AI confidence). Former "needs a person" cases now have a playbook: credit review, close duplicate, expedite a slow stage, cancel and refund an undeliverable order |
+| **Acts like a human operator** | Three levels of autonomy, decided by risk: **fix it** (routine), **fix it, then inform** the owner (stock, appointments, small refunds or credit overages), or **ask first** (very risky: large refunds, big credit overrides, low AI confidence). Former "needs a person" cases now have a playbook: credit review, close duplicate, expedite a slow stage, rebook a late delivery (refund only if nothing can deliver it that week) |
 | **Clear YES/NO questions** | When a person is needed, Sentinel sends one message: what happened, its recommendation, "Reply YES to …", "Reply NO to …", and the safe default it applies if nobody answers by the deadline. Answered from the dashboard's **Inbox** tab or `POST /notifications/{id}/answer`. Set `SENTINEL_OPERATOR_KEY` to require a key |
 | **Customers kept informed** | The customer gets a plain message whenever something changes (rebooked, refunded, delayed, duplicate closed), ending with what, if anything, they need to do. Usually: nothing |
-| **Scenario walkthroughs** | A *Scenarios* tab with 18 real-world order problems, one for every injectable fault (wrong pincode, item sold out, no engineer for the install slot, payment timeout, charged-but-no-confirmation, flash-sale overload, missing confirmation SMS, credit limit, duplicate order, stuck activation, expired service login and more). Each can be sorted and filtered, explains what the customer sees, why it happens, what happens without Sentinel and what happens with it, and runs live: a real order goes through the pipeline and every step (detect, diagnose, policy, action, outcome) appears as it happens |
+| **Scenario walkthroughs** | A *Scenarios* tab with 20 real-world order problems, one for every injectable fault (wrong pincode, item sold out, no engineer for the install slot, payment timeout, charged-but-no-confirmation, flash-sale overload, missing confirmation SMS, credit limit, duplicate order, stuck activation, expired service login and more). Each can be sorted and filtered, explains what the customer sees, why it happens, what happens without Sentinel and what happens with it, and runs live: a real order goes through the pipeline and every step (detect, diagnose, policy, action, outcome) appears as it happens |
 | **Stock re-sourcing and rescheduling** | Out of stock at one warehouse → Sentinel reserves the item at another (before payment, so nothing is charged twice). No engineer for the booked slot → it rebooks the earliest slot within 48 hours and tells the customer. Anything outside those bounds goes to a person |
 | **Charge-once payments** | The payment service keeps a ledger and honours `Idempotency-Key`, so a retry after a lost response replays the charge instead of repeating it. The evaluation reports duplicate charges from that ledger |
 | **Persistence and audit** | Incidents and an append-only audit trail of every decision are kept in SQLite (`data/sentinel.db`), reloaded on restart. The audit trail is never cleared, and resets are audited |
@@ -241,7 +241,7 @@ shortly before presenting.
 **If the quota runs out mid-demo**, the scenarios still show the LLM's diagnosis: every LLM
 answer is saved to `data/llm_memory.json`, and when no provider can answer, the saved answer
 for the same failure is replayed (marked `Gemini · saved` on the dashboard) before falling
-back to the rule engine. All 18 scenarios are already saved; run each scenario once with a
+back to the rule engine. All 20 scenarios are already saved; run each scenario once with a
 working key to refresh them. See what is saved with `py -m sentinel.llm_memory`.
 
 The dashboard header shows which engine is diagnosing (`Diagnosis: Gemini · …`).
@@ -257,7 +257,7 @@ are documented at the top of `sentinel/llm.py`.
 With the services running (`py run.py`), in a second terminal:
 
 ```powershell
-py -m evaluation.run_eval          # full suite: 20 scenarios, ~128 orders, ~4 min
+py -m evaluation.run_eval          # full suite: 22 scenarios, ~136 orders, ~4 min
 py -m evaluation.run_eval --quick  # half the orders
 ```
 
@@ -317,7 +317,7 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    97 unit tests, including an architecture guard
+├── tests/                    100 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
 └── docs/                     architecture document, pitch deck and script
     ├── architecture/         document source, diagram generator, screenshots

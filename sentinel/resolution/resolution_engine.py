@@ -6,9 +6,10 @@
 
 from sentinel import notify
 from sentinel.resolution.actions import (
-    alternate_source_action, cancel_refund_action, close_duplicate_action,
+    alternate_source_action, close_duplicate_action,
     credit_review_action, enrich_action, escalate_action, expedite_action,
-    reroute_action, reschedule_action, retry_action, token_refresh_action,
+    rebook_delivery_action, reroute_action, reschedule_action, retry_action,
+    token_refresh_action,
 )
 from sentinel.resolution.autonomy import AUTO, INFORM
 from sentinel.resolution.policy_engine import policy_engine
@@ -19,7 +20,9 @@ SIMPLE = {A.RETRY: retry_action, A.ENRICH_RESUBMIT: enrich_action,
           A.TOKEN_REFRESH: token_refresh_action, A.REROUTE: reroute_action,
           A.ALTERNATE_SOURCE: alternate_source_action, A.RESCHEDULE: reschedule_action,
           A.CREDIT_REVIEW: credit_review_action, A.CLOSE_DUPLICATE: close_duplicate_action,
-          A.EXPEDITE: expedite_action, A.CANCEL_REFUND: cancel_refund_action}
+          A.EXPEDITE: expedite_action,
+          # Refund only as a last resort: both try to rebook the delivery first
+          A.REBOOK_DELIVERY: rebook_delivery_action, A.CANCEL_REFUND: rebook_delivery_action}
 
 # Fixes that work but change something an owner cares about: tell them afterwards
 INFORM_ON_SUCCESS = {

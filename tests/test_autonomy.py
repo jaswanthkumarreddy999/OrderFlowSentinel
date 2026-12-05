@@ -104,15 +104,18 @@ def test_customer_message_survives_a_down_notification_service(db, monkeypatch):
 def test_duplicate_keeps_only_an_earlier_identical_order(db):
     now = time.time()
     order = {"customer_id": "CDUP", "product_id": "PDUP"}
-    for oid, ts in (("FIRST", now - 5), ("COPY", now), ("LATER", now + 5)):
+    for oid, ts in (("PENDING", now - 8), ("FIRST", now - 5), ("COPY", now), ("LATER", now + 5)):
         state.order_data[oid] = {"order_id": oid, **order}
         collector.record(OrderEvent(order_id=oid, service="api_gateway",
                                     event="order_initiated", timestamp=ts))
+    # FIRST was accepted and passed on; PENDING never got past order management
+    collector.record(OrderEvent(order_id="FIRST", service="inventory", event="stock_reserved",
+                                timestamp=now - 4))
     try:
         assert close_duplicate_action.earlier_twin("COPY", order) == "FIRST"
         assert close_duplicate_action.earlier_twin("FIRST", order) is None
     finally:
-        for oid in ("FIRST", "COPY", "LATER"):
+        for oid in ("PENDING", "FIRST", "COPY", "LATER"):
             state.order_data.pop(oid, None)
             collector._events.pop(oid, None)
 
@@ -134,3 +137,54 @@ def test_a_failed_routine_fix_asks_the_owner(db, monkeypatch):
     q = notify.get(res.notifications[0])
     assert q["audience"] == "on_call" and q["status"] == "waiting"
     assert "Reply YES to let Sentinel try the payment step once more now." in q["message"]
+
+
+# ── delivery: rebook first, refund only as a last resort ─────────────────────
+
+def _courier_failure():
+    return DetectedFailure(order_id="OD", failure_type=FailureType.REJECTION,
+                           service="provisioning",
+                           error_msg="No courier can collect the order before the promised date")
+
+
+def test_a_late_courier_is_rebooked_not_refunded(db, monkeypatch):
+    from sentinel.resolution.actions import rebook_delivery_action as rb
+
+    async def slots(base):
+        return [{"pickup": "in 2 days, 10 AM", "days_late": 2},
+                {"pickup": "tomorrow, 10 AM", "days_late": 1}]
+
+    async def booked(url, data, key, oid, max_attempts=3, extra_headers=None):
+        assert extra_headers == {"X-Courier-Pickup": "tomorrow, 10 AM"}
+        return True, 1, ""
+
+    async def told(oid, msg, od=None):
+        return 1
+
+    async def no_refund(f, od):
+        raise AssertionError("must not refund when a pickup is available")
+
+    monkeypatch.setattr(rb, "courier_slots", slots)
+    monkeypatch.setattr(rb, "call_with_backoff", booked)
+    monkeypatch.setattr(rb.notify, "tell_customer", told)
+    monkeypatch.setattr(rb.cancel_refund_action, "execute", no_refund)
+    res = run(rb.execute(_courier_failure(), {"order_id": "OD"}))
+    assert res.success and res.action == ResolutionAction.REBOOK_DELIVERY
+    assert res.level == autonomy.INFORM and "tomorrow" in res.result
+
+
+def test_no_courier_all_week_falls_back_to_refund(db, monkeypatch):
+    from sentinel.resolution.actions import rebook_delivery_action as rb
+
+    async def none(base):
+        return [{"pickup": "next week", "days_late": 7}]
+
+    async def refunded(f, od):
+        return Resolution(order_id="OD", action=ResolutionAction.CANCEL_REFUND, description="Undone.",
+                          auto_applied=True, success=True, level=autonomy.INFORM, result="refunded")
+
+    monkeypatch.setattr(rb, "courier_slots", none)
+    monkeypatch.setattr(rb.cancel_refund_action, "execute", refunded)
+    res = run(rb.execute(_courier_failure(), {"order_id": "OD"}))
+    assert res.action == ResolutionAction.CANCEL_REFUND
+    assert "no courier can collect it within 3 days" in res.description

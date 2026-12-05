@@ -85,7 +85,9 @@ SCENARIOS = [
     ("oms_duplicate",          "oms_duplicate",        1.0,  4, CLEAN_ADDRESSES,
      "Duplicate order — keep the first, close the copy, tell the customer"),
     ("provisioning_no_courier", "provisioning_no_courier", 1.0, 4, CLEAN_ADDRESSES,
-     "No courier — refund, release stock, cancel; ask Finance above the limit"),
+     "No courier on the promised date — book the next pickup, tell the customer"),
+    ("provisioning_no_courier_week", "provisioning_no_courier_week", 1.0, 4, CLEAN_ADDRESSES,
+     "No courier all week — refund, release stock, cancel; ask Finance above the limit"),
     ("payment_lost_response",  "payment_lost_response", 1.0, 5, CLEAN_ADDRESSES,
      "Charged but reply lost — retry must replay, not charge twice"),
     ("payment_401",            "payment_401",          1.0,  5, CLEAN_ADDRESSES,
@@ -127,12 +129,14 @@ async def check_services(client) -> list:
     return down
 
 
-async def wait_until_settled(client, quiet_for: float = 4.0, timeout: float = 60.0):
-    """Wait until Sentinel stops producing new incidents/resolutions."""
+async def wait_until_settled(client, quiet_for: float = 4.0, timeout: float = 120.0):
+    """Wait until Sentinel has finished every incident and produces no new ones.
+    (Incidents still in progress, e.g. waiting on a slow LLM, must not be missed.)"""
     start, last_count, last_change = time.time(), -1, time.time()
     while time.time() - start < timeout:
         n = len((await _get(client, f"{SENTINEL_URL}/dashboard/incidents?limit=5000"))["incidents"])
-        if n != last_count:
+        busy = (await _get(client, f"{SENTINEL_URL}/dashboard/metrics")).get("in_flight", 0)
+        if n != last_count or busy:
             last_count, last_change = n, time.time()
         elif time.time() - last_change >= quiet_for:
             return

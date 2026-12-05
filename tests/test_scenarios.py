@@ -44,7 +44,7 @@ def test_every_scenario_is_complete_and_its_fault_exists():
 
 def test_policy_agrees_with_each_scenarios_promised_outcome():
     rejections = ("enrich_resubmit", "alternate_source", "reschedule", "credit_review",
-                  "close_duplicate", "cancel_refund")
+                  "close_duplicate", "cancel_refund", "rebook_delivery")
     for s in SCENARIOS:
         kind = FailureType.DELAY if s["action"] == "expedite" else \
             FailureType.REJECTION if s["action"] in rejections else FailureType.API_ERROR
@@ -81,7 +81,7 @@ def test_former_human_cases_now_have_a_playbook():
              ("payment", "Credit limit exceeded: order total $149.99, limit $100.00",
               ResolutionAction.CREDIT_REVIEW),
              ("provisioning", "No courier can collect the order before the promised delivery date",
-              ResolutionAction.CANCEL_REFUND))
+              ResolutionAction.REBOOK_DELIVERY))
     for svc, msg, action in cases:
         rc = root_cause_agent.analyse(_rej(svc, msg))
         assert rc.suggested_action == action

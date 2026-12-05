@@ -113,9 +113,9 @@ KNOWLEDGE_BASE = [
             f.failure_type == FailureType.REJECTION
             and f.error_msg and "courier" in f.error_msg.lower()
         ),
-        "cause": "The order cannot be delivered on time — no courier can collect it before the promised date.",
-        "evidence": "Rejection from {service}: '{error_msg}'. A retry will not create courier capacity; undo the order cleanly (refund, release stock, cancel) and tell the customer.",
-        "action": ResolutionAction.CANCEL_REFUND,
+        "cause": "The order cannot ship on the promised date — no courier can collect it in time.",
+        "evidence": "Rejection from {service}: '{error_msg}'. A retry will not create courier capacity; book the next pickup and tell the customer the new date. Refund only if nothing can deliver it within a few days.",
+        "action": ResolutionAction.REBOOK_DELIVERY,
         "confidence": 0.88
     },
 ]

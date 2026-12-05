@@ -52,6 +52,7 @@ async def get_metrics():
         "auto_resolve_rate": round(m["auto_resolved"] / total_f * 100, 1),
         "escalation_rate":   round(m["escalated"] / total_f * 100, 1),
         "awaiting_operator": awaiting,
+        "in_flight":         sum(len(v) for v in state.in_flight.values()),
         "early_warnings":    len(watcher.warnings),
         "feedback_stats":    feedback_store.get_stats(),
         "llm":               llm.status(),

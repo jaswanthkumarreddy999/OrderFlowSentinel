@@ -68,9 +68,9 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     async def undo_and_tell() -> str:
         steps = await _undo(oid, order_data, reason)
         await notify.tell_customer(
-            oid, f"We're sorry: we can't deliver order {oid} on time because no courier is "
-                 f"available. We have cancelled it and refunded ${amount:.2f}; it will reach your "
-                 f"account in 3–5 working days. No action is needed from you.", order_data)
+            oid, f"We're sorry: no courier can deliver order {oid} in the coming days. We have "
+                 f"cancelled it and refunded ${amount:.2f}; it will reach your account in 3–5 "
+                 f"working days. No action is needed from you.", order_data)
         notify.inform("warehouse", oid, "Stock released after a cancelled delivery",
                       f"Order {oid}: {'; '.join(steps)}.")
         return "; ".join(steps)

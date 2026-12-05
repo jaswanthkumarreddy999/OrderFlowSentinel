@@ -178,7 +178,7 @@ def big_picture():
           "ai", "🤖")
     d.box("post", 40, 540, 300, 130, "India Post API", "the real pincode for an address",
           "ext", "📮")
-    d.box("op", 1380, 330, 190, 150, "Operator", "decides the hard cases", "person", "👩‍💼")
+    d.box("op", 1380, 330, 190, 150, "People", "informed; asked only if very risky", "person", "👩‍💼")
     d.box("dash", 900, 550, 420, 120, "Dashboard + audit trail", "everything Sentinel saw, "
           "decided and did", "data", "📊")
     d.arrow("sent", "ai", both=True)
@@ -228,9 +228,9 @@ def logical():
     d.box("rca", 740, 110, 280, 160, "Root-cause agent", "AI first, rules as back-up:<br>"
           "hop · cause · evidence · confidence", "ai", "🔎")
     d.box("pol", 1100, 110, 230, 160, "Policy engine", "may this run<br>by itself?", "warn", "⚖️")
-    d.box("rec", 1100, 420, 230, 160, "Recovery actions", "7 actions, always with the "
+    d.box("rec", 1100, 420, 230, 160, "Recovery actions", "11 actions, always with the "
           "order's idempotency key", "good", "🔧")
-    d.box("esc", 1380, 110, 160, 160, "Escalate", "to a person, diagnosis filled in",
+    d.box("esc", 1380, 110, 160, 160, "Inform or ask", "owners told; YES/NO if risky",
           "person", "🙋")
     d.box("ver", 740, 420, 280, 160, "Verify", "did the order really complete?", "core", "✅")
     d.box("sto", 400, 420, 260, 160, "Storage + audit", "SQLite, append-only", "data", "🗄️")
@@ -243,8 +243,8 @@ def logical():
     d.arrow("det", "rca")
     d.arrow("wat", "rca")
     d.arrow("rca", "pol")
-    d.arrow("pol", "rec", "safe", style="green", lpos=0.3)
-    d.arrow("pol", "esc", "not safe", style="amber")
+    d.arrow("pol", "rec", "fix it", style="green", lpos=0.3)
+    d.arrow("pol", "esc", "too risky", style="amber")
     d.arrow("rec", "ver")
     d.arrow("ver", "sto")
     d.arrow("sto", "clu")
@@ -259,10 +259,10 @@ def use_cases():
     d.group(330, 30, 940, 820, "OrderFlow Sentinel", "#047857")
     rows = [90, 240, 390, 540, 690]
     left, right = 380, 830
-    uc = {"u1": (left, 0, "Place an order"), "u6": (left, 2, "Approve, resolve or reject"),
+    uc = {"u1": (left, 0, "Place an order"), "u6": (left, 2, "Answer a YES/NO question"),
           "u7": (left, 3, "Get a warning before an SLA breach"),
           "u2": (right, 0, "Detect a failure"), "u3": (right, 1, "Diagnose the cause"),
-          "u4": (right, 2, "Fix it automatically"), "u5": (right, 3, "Escalate with a diagnosis"),
+          "u4": (right, 2, "Fix it automatically"), "u5": (right, 3, "Inform owners and customer"),
           "u8": (left, 4, "Run a scenario / inject a fault"),
           "u9": (right, 4, "Score against ground truth")}
     for k, (x, r, t) in uc.items():
@@ -334,32 +334,32 @@ def deployment():
 
 
 def policy_flow():
-    d = D("fig_policy", 1600, 610)
-    d.box("start", 40, 150, 230, 150, "A failure is diagnosed", "e.g. payment timed out",
-          "box", "🔎")
-    d.box("q1", 330, 140, 270, 170, "Is it money, stock, a duplicate or an SLA breach?", "",
+    d = D("fig_policy", 1600, 660)
+    d.text(40, 24, "Sentinel acts like an experienced operator: it fixes what it can, tells the "
+           "owner, and asks only when the risk is high.", 22, INK, True, w=1520)
+    d.text(40, 66, "The policy engine is plain rules, not AI. The thresholds are settings, e.g. "
+           "refunds up to 500 and credit up to 10% over are handled without asking.", 18, MUTED,
+           w=1520)
+    d.box("start", 40, 300, 220, 150, "A failure is diagnosed", "e.g. no courier", "box", "🔎")
+    d.box("q1", 310, 280, 280, 190, "Is there a playbook, and is the AI at least 50% sure?", "",
           "warn")
-    d.box("q2", 680, 140, 270, 170, "Is the AI at least 50% sure?", "", "warn")
-    d.box("q3", 1030, 140, 270, 170, "Is the action on the safe list?",
-          "retry · reroute · new login · fix address · other warehouse · rebook", "warn")
-    d.box("auto", 1360, 150, 200, 150, "Fix it automatically", "and check it worked",
-          "good", "🔧")
-    d.box("human", 680, 430, 620, 140, "Hand it to a person",
-          "with the cause, the evidence and a suggested action already written", "person",
-          "🙋")
+    d.box("q2", 650, 280, 260, 190, "How risky is it?",
+          "money at stake · can it be undone · orders affected", "warn")
+    d.box("low", 980, 140, 580, 130, "Low: fix it",
+          "retry · reroute · new login · fix the address", "good", "🔧")
+    d.box("mid", 980, 300, 580, 150, "Medium: fix it, then inform the owner",
+          "other warehouse · rebooked install or delivery · duplicate closed · slow order seen "
+          "through · refund within the limit", "svc", "📣")
+    d.box("high", 980, 480, 580, 150, "High: ask one YES/NO question",
+          "big refund · big credit overage · a fix that did not work · safe default if "
+          "nobody answers", "warn", "🙋")
     d.arrow("start", "q1")
-    d.arrow("q1", "q2", "no", style="green")
-    d.arrow("q2", "q3", "yes", style="green")
-    d.arrow("q3", "auto", "yes", style="green")
-    d.arrow("q1", "human", "yes", style="amber", src="b", dst="l", via=[(465, 500)])
-    d.arrow("q2", "human", "no", style="amber", src="b", dst="t")
-    d.arrow("q3", "human", "no", style="amber", src="b", dst="t", via=[(1165, 390), (1165, 390)])
-    d.arrow("auto", "human", "3 tries failed", style="amber", src="b", dst="r",
-            via=[(1460, 500)])
-    d.text(40, 60, "The policy engine is plain rules, not AI. The AI's answer is only one "
-           "input.", 22, INK, True)
-    d.text(40, 100, "Anything it is not sure about goes to a person. That is why 0 of 68 "
-           "automatic actions were unsafe.", 18, MUTED)
+    d.arrow("q1", "q2", "yes", style="green")
+    d.arrow("q1", "high", "no", style="amber", src="b", dst="l", via=[(450, 555)])
+    d.arrow("q2", "low", style="green", src="r", dst="l", via=[(945, 375), (945, 205)])
+    d.arrow("q2", "mid", style="blue", src="r", dst="l")
+    d.arrow("q2", "high", style="amber", src="r", dst="l", via=[(945, 375), (945, 555)])
+    d.arrow("low", "high", style="amber", src="r", dst="r", via=[(1585, 205), (1585, 555)])
     return d
 
 

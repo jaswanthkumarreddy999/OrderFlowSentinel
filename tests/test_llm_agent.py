@@ -164,3 +164,13 @@ def test_replayed_address_parse():
     with StubLLM(error="RateLimitError"):
         out = run(address_llm.parse_address("9 Temple Road, Tirupati, 110001"))
     assert out["town"] == "Tirupati" and out["_replayed"]
+
+
+
+def test_a_slow_stage_is_never_retried():
+    slow = failure(failure_type=FailureType.DELAY, error_code=None,
+                   error_msg="SLA breach: payment still processing after 8.2s (limit 8s)")
+    with StubLLM({**GOOD, "suggested_action": "retry"}):
+        rc = run(llm_root_cause.analyse(slow, EVENTS))
+    assert rc.suggested_action == ResolutionAction.EXPEDITE
+    assert "still running" in rc.reasoning

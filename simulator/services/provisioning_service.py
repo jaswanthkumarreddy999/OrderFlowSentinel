@@ -36,6 +36,22 @@ async def open_slots():
     return {"booked": BOOKED_SLOT, "open": OPEN_SLOTS}
 
 
+# Courier pickups (simulated). Under the "no_courier" fault the promised pickup
+# is gone but later ones are open; under "no_courier_week" nothing is free.
+COURIER_PICKUPS = [
+    {"pickup": "tomorrow, 10 AM", "days_late": 1},
+    {"pickup": "in 2 days, 10 AM", "days_late": 2},
+]
+
+
+@app.get("/courier-slots")
+async def courier_slots():
+    """Next courier pickups that still have capacity."""
+    if fault.type == "no_courier_week":
+        return {"open": []}
+    return {"open": COURIER_PICKUPS}
+
+
 class OrderPayload(BaseModel):
     order_id: str
     customer_id: str
@@ -276,8 +292,10 @@ async def activate(order: OrderPayload, request: Request):
     slot = slot or BOOKED_SLOT
 
     # No courier can collect the parcel before the promised delivery date
-    # (capacity, a strike, a closed hub). Retrying will not help.
-    if fault.fires("no_courier"):
+    # (capacity, a strike, a closed hub). Retrying will not help; a later
+    # pickup (X-Courier-Pickup, booked by Sentinel) can.
+    if not request.headers.get("X-Courier-Pickup") and (
+            fault.fires("no_courier") or fault.fires("no_courier_week")):
         reason = ("No courier can collect the order before the promised delivery date "
                   "(no pickup capacity in this area)")
         truth.record(order.order_id, "rejection", request, reason=reason)

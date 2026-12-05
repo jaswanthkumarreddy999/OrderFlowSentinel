@@ -94,7 +94,12 @@ SCENARIOS = {
     "provisioning_no_courier": {
         "service": "provisioning",
         "fault": {"type": "no_courier"},
-        "description": "No courier can deliver before the promised date — order must be cancelled and refunded"
+        "description": "No courier before the promised date — a later pickup is available"
+    },
+    "provisioning_no_courier_week": {
+        "service": "provisioning",
+        "fault": {"type": "no_courier_week"},
+        "description": "No courier for the whole week — the order must be cancelled and refunded"
     },
     "oms_duplicate": {
         "service": "oms",
