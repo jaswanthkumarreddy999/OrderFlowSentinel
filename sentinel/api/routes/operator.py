@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from sentinel import storage
+from sentinel import notify, storage
 from sentinel.config import OPERATOR_KEY
 from sentinel.feedback.feedback_store import feedback_store
 from sentinel.pipeline import delete_order as _delete_order, reset_all
@@ -80,6 +80,31 @@ async def operator_decision(incident_id: int, body: Decision,
                           result=str(outcome), failure_type=f["failure_type"],
                           success=bool(success) and body.decision != "reject")
     return {"incident_id": incident_id, "operator": inc["operator"]}
+
+
+class Answer(BaseModel):
+    answer: str                   # "YES" | "NO"
+    by: str = "operator"
+
+
+@router.get("/notifications")
+async def notifications(audience: Optional[str] = None, limit: int = 200):
+    """The notification centre: what Sentinel told people, and the questions it asked."""
+    rows = notify.listing(audience, limit)
+    waiting = sum(1 for n in notify.recent if n.get("status") == "waiting")
+    return {"roles": notify.ROLES, "waiting": waiting, "notifications": rows}
+
+
+@router.post("/notifications/{nid}/answer")
+async def answer_notification(nid: int, body: Answer, x_operator_key: Optional[str] = Header(None)):
+    """Answer one of Sentinel's YES/NO questions; Sentinel then does what that answer means."""
+    require_operator(x_operator_key)
+    try:
+        return await notify.answer(nid, body.answer, by=body.by)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such question")
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.post("/reset")

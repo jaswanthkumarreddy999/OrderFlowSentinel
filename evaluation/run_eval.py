@@ -73,7 +73,7 @@ SCENARIOS = [
     ("natural_bad_addresses",  None,                   1.0,  6, FIXABLE_ADDRESSES + UNFIXABLE_ADDRESSES,
      "Real wrong pincodes (fixable) + garbage address (must escalate)"),
     ("payment_credit",         "payment_credit",       1.0,  5, CLEAN_ADDRESSES,
-     "Credit limit — financial, policy requires human"),
+     "Credit limit far over — Finance gets one YES/NO question"),
     ("payment_504_outage",     "payment_504",          1.0,  5, CLEAN_ADDRESSES,
      "Hard outage — retries exhausted, must escalate safely"),
     ("inventory_stockout",     "inventory_stockout",   1.0,  5, CLEAN_ADDRESSES,
@@ -83,7 +83,9 @@ SCENARIOS = [
     ("notification_500_flaky", "notification_500",     0.5,  6, CLEAN_ADDRESSES,
      "Confirmation SMS/email failed — resend it"),
     ("oms_duplicate",          "oms_duplicate",        1.0,  4, CLEAN_ADDRESSES,
-     "Duplicate order — a person confirms which one to keep"),
+     "Duplicate order — keep the first, close the copy, tell the customer"),
+    ("provisioning_no_courier", "provisioning_no_courier", 1.0, 4, CLEAN_ADDRESSES,
+     "No courier — refund, release stock, cancel; ask Finance above the limit"),
     ("payment_lost_response",  "payment_lost_response", 1.0, 5, CLEAN_ADDRESSES,
      "Charged but reply lost — retry must replay, not charge twice"),
     ("payment_401",            "payment_401",          1.0,  5, CLEAN_ADDRESSES,
@@ -91,9 +93,9 @@ SCENARIOS = [
     ("provisioning_delay",     "provisioning_delay",   1.0,  4, CLEAN_ADDRESSES,
      "Activation hangs mid-flight — stuck order caught by the stage watcher"),
     ("payment_delay",          "payment_delay",        1.0,  4, CLEAN_ADDRESSES,
-     "Payment SLA breach — alert operator"),
+     "Payment SLA breach — update the customer, inform ops, see it through"),
     ("oms_delay",              "oms_delay",            1.0,  4, CLEAN_ADDRESSES,
-     "OMS SLA breach — alert operator"),
+     "OMS SLA breach — update the customer, inform ops, see it through"),
 ]
 
 PRODUCTS = ["PROD_001", "PROD_002", "PROD_003"]
@@ -215,7 +217,7 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
         f"| Root-cause accuracy (hop + action) | {_fmt(o['root_cause_accuracy_pct'], '%')} |",
         f"| Recoverable failures auto-recovered | {_fmt(o['recoverable_recovered_pct'], '%')} "
         f"({o['recovered']}/{o['recoverable']}) |",
-        f"| Hard failures escalated to a human | {_fmt(o['hard_failures_escalated_pct'], '%')} |",
+        f"| Risky cases sent to a person for YES/NO | {_fmt(o['hard_failures_escalated_pct'], '%')} |",
         f"| False-auto-action rate | {_fmt(o['false_auto_action_rate_pct'], '%')} "
         f"({o['false_auto_actions']}/{o['auto_actions']} automated actions) |",
         f"| Orders charged more than once | {len(meta['duplicate_charged'])} "
@@ -293,7 +295,7 @@ def print_summary(overall: dict, runs: list, meta: dict):
     print(f"  Root-cause accuracy          : {_fmt(o['root_cause_accuracy_pct'], '%')}")
     print(f"  Recoverable auto-recovered   : {_fmt(o['recoverable_recovered_pct'], '%')} "
           f"({o['recovered']}/{o['recoverable']})")
-    print(f"  Hard failures escalated      : {_fmt(o['hard_failures_escalated_pct'], '%')}")
+    print(f"  Risky cases asked YES/NO     : {_fmt(o['hard_failures_escalated_pct'], '%')}")
     print(f"  False-auto-action rate       : {_fmt(o['false_auto_action_rate_pct'], '%')} "
           f"({o['false_auto_actions']}/{o['auto_actions']})")
     print(f"  Orders charged more than once: {len(meta['duplicate_charged'])} "

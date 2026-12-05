@@ -1,32 +1,69 @@
 # sentinel/resolution/actions/escalate_action.py
-# Escalates unresolvable failures to the operator with a pre-filled diagnosis
+# When Sentinel cannot or may not finish a fix on its own, it does not leave an
+# open-ended "action required" note. It asks the right person ONE clear question
+# — what happened, what it recommends, reply YES or NO, and what it will do if
+# nobody answers — and tells the customer what is going on.
 
+from typing import Optional
+
+from sentinel import notify
+from sentinel.config import SERVICE_URLS
+from sentinel.incidents import close_waiting
+from sentinel.resolution.actions.retry_action import URL_MAP, call_with_backoff, get_idempotency_key
+from sentinel.resolution.autonomy import ASK
 from sentinel.telemetry.models import (
-    DetectedFailure, RootCause, Resolution, ResolutionAction
+    DetectedFailure, FailureType, Resolution, ResolutionAction, RootCause,
 )
 
 
-async def execute(failure: DetectedFailure, root_cause: RootCause) -> Resolution:
-    """
-    Creates an escalation record with full diagnosis for the operator dashboard.
-    No automated action is taken — the operator decides.
-    """
-    diagnosis = (
-        f"ESCALATION REQUIRED\n"
-        f"  Order     : {failure.order_id}\n"
-        f"  Service   : {failure.service}\n"
-        f"  Failure   : {failure.failure_type.value}\n"
-        f"  Error     : {failure.error_msg}\n"
-        f"  Root cause: {root_cause.cause}\n"
-        f"  Evidence  : {root_cause.evidence}\n"
-        f"  Confidence: {root_cause.confidence:.0%}\n"
-        f"  Suggested : {root_cause.suggested_action.value}"
-    )
+def role_for(failure: DetectedFailure) -> str:
+    """Who would own this decision in a real operations team."""
+    if failure.failure_type == FailureType.API_ERROR:
+        return "on_call"
+    return {"payment": "finance", "inventory": "warehouse", "provisioning": "field_ops",
+            "oms": "order_desk"}.get(failure.service, "ops_lead")
 
+
+async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = None,
+                  order_data: Optional[dict] = None, why: str = "") -> Resolution:
+    oid, svc = failure.order_id, failure.service
+    od = order_data or {"order_id": oid}
+    cause = root_cause.cause if root_cause else (failure.error_msg or "unknown failure")
+    url = URL_MAP.get(svc) or f"{SERVICE_URLS.get(svc, '')}"
+
+    async def try_again():
+        ok, _, err = await call_with_backoff(url, od, get_idempotency_key(oid, svc), oid,
+                                             max_attempts=1)
+        close_waiting(oid, ok, "fixed on the approved retry" if ok else f"retry failed: {err}",
+                      "a person approved one more try")
+        if ok:
+            return "the step went through"
+        await notify.tell_customer(oid, f"Your order {oid} is delayed while we fix a problem. "
+                                        f"We will update you. No action is needed from you.", od)
+        return f"still failing: {err}; customer told"
+
+    async def hold():
+        await notify.tell_customer(oid, f"Your order {oid} is delayed while our team looks into a "
+                                        f"problem. We will update you. No action is needed from you.",
+                                   od)
+        close_waiting(oid, False, "kept on hold; customer told", "kept on hold")
+        return "kept on hold; customer told"
+
+    ids = [notify.ask(
+        role_for(failure), oid, f"Decision needed: order {oid} at {svc}",
+        what_happened=(f"{failure.error_msg or 'The order failed'} Diagnosis: {cause}"
+                       + (f" Sentinel stopped because {why}." if why else "")),
+        recommendation=(f"{root_cause.suggested_action.value} ({root_cause.confidence:.0%} sure)"
+                        if root_cause else "try once more"),
+        yes=(f"let Sentinel try the {svc} step once more now", try_again),
+        no=("keep the order on hold and tell the customer it is delayed", hold),
+        default="NO")]
     return Resolution(
-        order_id=failure.order_id,
-        action=ResolutionAction.ESCALATE,
-        description=diagnosis,
-        auto_applied=False,
-        result="pending_operator_action"
-    )
+        order_id=oid, action=ResolutionAction.ESCALATE,
+        description=(f"Needs a decision: {failure.error_msg}\n"
+                     f"  Cause: {cause}\n"
+                     + (f"  Why Sentinel stopped: {why}\n" if why else "")
+                     + f"  Asked the {notify.ROLES[role_for(failure)].lower()} one YES/NO question; "
+                       f"no answer in time → the order is kept on hold and the customer is told."),
+        auto_applied=False, success=False, level=ASK,
+        result="waiting for a YES/NO answer", notifications=ids)

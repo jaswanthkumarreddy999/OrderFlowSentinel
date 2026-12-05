@@ -24,11 +24,13 @@ truth = TruthLog(SERVICE)
 # request with the same key does NOT charge again, it replays the result.
 LEDGER: list = []           # one entry per real money movement
 _CHARGED_BY_KEY: dict = {}  # Idempotency-Key -> ledger entry
+REFUNDS: dict = {}          # order_id -> refund entry (an order is refunded at most once)
 
 
 def _clear_ledger():
     LEDGER.clear()
     _CHARGED_BY_KEY.clear()
+    REFUNDS.clear()
 
 
 app.include_router(make_router(SERVICE, fault, truth, on_clear=_clear_ledger))
@@ -45,7 +47,30 @@ async def ledger():
         "charges": LEDGER,
         "charges_per_order": counts,
         "duplicate_charged_orders": sorted(o for o, n in counts.items() if n > 1),
+        "refunds": list(REFUNDS.values()),
     }
+
+
+class RefundPayload(BaseModel):
+    order_id: str
+    reason: str = ""
+
+
+@app.post("/refund")
+async def refund(payload: RefundPayload):
+    """Refund an order's charge. Idempotent: a repeat returns the first refund."""
+    if payload.order_id in REFUNDS:
+        return {"status": "ok", "replayed": True, **REFUNDS[payload.order_id]}
+    charged = sum(c["amount"] for c in LEDGER if c["order_id"] == payload.order_id)
+    if charged <= 0:
+        return {"status": "rejected", "reason": "Nothing was charged for this order"}
+    entry = {"order_id": payload.order_id, "amount": charged, "reason": payload.reason,
+             "timestamp": time.time()}
+    REFUNDS[payload.order_id] = entry
+    await emit_event({"order_id": payload.order_id, "service": SERVICE,
+                      "event": "payment_refunded", "timestamp": time.time(),
+                      "amount": charged, "reason": payload.reason})
+    return {"status": "ok", "replayed": False, **entry}
 
 PRODUCT_PRICES = {"PROD_001": 299.99, "PROD_002": 149.99, "PROD_003": 599.99}
 # High credit limits so orders only fail when a fault is deliberately injected
@@ -105,6 +130,15 @@ async def charge(order: OrderPayload, request: Request):
     injected_credit = fault.fires("credit")
     if injected_credit:
         limit = LOW_CREDIT_LIMIT
+
+    # A credit override (approved by Sentinel within policy, or by Finance)
+    # lets this order through up to the approved amount
+    try:
+        override = float(request.headers.get("X-Credit-Override") or 0)
+    except ValueError:
+        override = 0.0
+    if override >= price:
+        limit = max(limit, override)
 
     if price > limit:
         reason = f"Credit limit exceeded: order total ${price:.2f}, limit ${limit:.2f}"

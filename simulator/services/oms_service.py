@@ -29,6 +29,27 @@ class Order(BaseModel):
     address: str
 
 
+CANCELLED: dict = {}   # order_id -> cancellation record
+
+
+class CancelPayload(BaseModel):
+    order_id: str
+    reason: str = ""
+
+
+@app.post("/cancel")
+async def cancel_order(payload: CancelPayload):
+    """Cancel an order. Idempotent: cancelling twice returns the first cancellation."""
+    if payload.order_id in CANCELLED:
+        return {"status": "ok", "replayed": True, **CANCELLED[payload.order_id]}
+    rec = {"order_id": payload.order_id, "reason": payload.reason, "timestamp": time.time()}
+    CANCELLED[payload.order_id] = rec
+    await emit_event({"order_id": payload.order_id, "service": SERVICE,
+                      "event": "order_cancelled", "timestamp": time.time(),
+                      "reason": payload.reason})
+    return {"status": "ok", "replayed": False, **rec}
+
+
 @app.post("/order")
 async def receive_order(order: Order, request: Request):
     start = time.time()

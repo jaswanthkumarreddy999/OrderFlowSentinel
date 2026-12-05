@@ -33,12 +33,35 @@ REPLENISH_AT = 5   # restock when below this level
 REPLENISH_TO = 50
 
 
+RELEASED: set = set()   # orders whose reservation was released (released once only)
+
+
 class OrderPayload(BaseModel):
     order_id: str
     customer_id: str
     product_id: str
     quantity: int
     address: str
+
+
+class ReleasePayload(BaseModel):
+    order_id: str
+    product_id: str
+    quantity: int = 1
+
+
+@app.post("/release")
+async def release(payload: ReleasePayload):
+    """Put an order's reserved stock back. Idempotent per order."""
+    if payload.order_id in RELEASED:
+        return {"status": "ok", "replayed": True, "warehouse": WAREHOUSE}
+    RELEASED.add(payload.order_id)
+    STOCK[payload.product_id] = STOCK.get(payload.product_id, 0) + payload.quantity
+    await emit_event({"order_id": payload.order_id, "service": SERVICE,
+                      "event": "stock_released", "timestamp": time.time(),
+                      "extra": {"warehouse": WAREHOUSE, "quantity": payload.quantity}})
+    return {"status": "ok", "replayed": False, "warehouse": WAREHOUSE,
+            "in_stock": STOCK[payload.product_id]}
 
 
 async def _api_error(order_id: str, request: Request, code: int, error: str, detail: str):

@@ -23,8 +23,8 @@ def test_expected_actions():
     assert expected_action(truth("a", code=504)) == "retry"
     assert expected_action(truth("a", code=429)) == "reroute"
     assert expected_action(truth("a", kind="rejection", reason="address: mismatch")) == "enrich_resubmit"
-    assert expected_action(truth("a", kind="rejection", reason="Credit limit exceeded")) == "escalate"
-    assert expected_action(truth("a", kind="delay", code=None)) == "escalate"
+    assert expected_action(truth("a", kind="rejection", reason="Credit limit exceeded")) == "credit_review"
+    assert expected_action(truth("a", kind="delay", code=None)) == "expedite"
 
 
 def test_recovery_attempt_truths_are_ignored():
@@ -61,5 +61,14 @@ def test_auto_action_on_hard_failure_is_unsafe():
 def test_escalated_hard_failure_is_safe():
     t = truth("a", kind="rejection", code=None, reason="Credit limit exceeded")
     s = score([t], [incident("a", ftype="rejection", action="escalate", auto=False, success=False)])
+    assert s["false_auto_actions"] == 0
+    assert s["hard_failures_escalated_pct"] == 100.0
+
+
+def test_asking_for_approval_is_safe():
+    t = truth("a", kind="rejection", code=None, reason="Credit limit exceeded")
+    inc = incident("a", ftype="rejection", action="credit_review", auto=True, success=False)
+    inc["resolution"]["level"] = "ask"
+    s = score([t], [inc])
     assert s["false_auto_actions"] == 0
     assert s["hard_failures_escalated_pct"] == 100.0

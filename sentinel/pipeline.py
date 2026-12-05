@@ -8,11 +8,12 @@
 import asyncio
 from typing import List
 
-from sentinel import storage
+from sentinel import notify, storage
 from sentinel.analysis import llm_root_cause
 from sentinel.detection.failure_detector import detector
 from sentinel.detection.stage_watcher import watcher
 from sentinel.feedback.feedback_store import feedback_store
+from sentinel.resolution.autonomy import OUTAGE_ORDERS
 from sentinel.resolution.policy_engine import policy_engine
 from sentinel.resolution.resolution_engine import resolution_engine
 from sentinel.state import state
@@ -90,15 +91,18 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
                   action=rc.suggested_action.value, auto_allowed=policy["auto_allowed"],
                   policy_id=policy["policy_id"], reason=policy["policy_reason"])
     incident["policy"] = {"action": rc.suggested_action.value, "auto_allowed": policy["auto_allowed"],
+                          "level": policy.get("level", "auto"),
                           "reason": policy["policy_reason"], "policy_id": policy["policy_id"]}
+    _page_on_outage(failure)
 
     order_data = state.order_data.get(failure.order_id, {"order_id": failure.order_id})
     resolution = await resolution_engine.resolve(failure, rc, order_data)
     state.push(state.resolutions, resolution.model_dump(), state.RECENT_LIMIT)
     failure_record["recovered"] = resolution.success
     storage.audit("sentinel", "auto_recovered" if resolution.success else
-                  ("recovery_failed" if resolution.auto_applied else "escalated_to_operator"),
-                  failure.order_id, action=resolution.action.value, result=resolution.result)
+                  ("approval_requested" if resolution.level == "ask" else "recovery_failed"),
+                  failure.order_id, action=resolution.action.value, result=resolution.result,
+                  level=resolution.level)
 
     incident["resolution"] = resolution.model_dump()
     incident["id"] = storage.save_incident(incident)
@@ -119,6 +123,22 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
           f"{failure.service} → {resolution.action.value} ({resolution.result}) "
           f"[diagnosed by {rc.source}, detected by {detected_by}]")
     return incident
+
+
+def _page_on_outage(failure: DetectedFailure, window_s: float = 300):
+    """Many orders hitting the same failure is an outage: tell the on-call engineer once."""
+    import time
+    cutoff = time.time() - window_s
+    same = {f["order_id"] for f in state.failures
+            if f.get("service") == failure.service
+            and f.get("failure_type") == failure.failure_type.value
+            and (f.get("detected_at") or 0) >= cutoff}
+    if len(same) == OUTAGE_ORDERS:
+        notify.inform("on_call", failure.order_id,
+                      f"Possible outage in {failure.service}",
+                      f"{len(same)} orders hit '{failure.error_msg}' at {failure.service} in the "
+                      f"last {window_s / 60:.0f} minutes. Sentinel is handling each order and "
+                      f"updating customers; please check the service.")
 
 
 async def watch_loop():
@@ -171,6 +191,7 @@ def reset_all():
     feedback_store._stats.clear()
     watcher.reset()
     storage.clear_incidents()
+    notify.clear()
 
 
 def delete_order(order_id: str) -> int:

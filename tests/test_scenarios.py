@@ -35,21 +35,22 @@ def test_every_scenario_is_complete_and_its_fault_exists():
     for s in SCENARIOS:
         for key in ("title", "category", "stage", "outcome", "action", "customer_sees", "why", "without", "with", "solves"):
             assert s[key], (s["id"], key)
-        assert s["outcome"] in ("auto", "human")
-        assert (s["outcome"] == "auto") == (s["action"] != "escalate"), s["id"]
+        assert s["outcome"] in ("auto", "inform", "approve")
+        assert s["action"] != "escalate", s["id"]     # every scenario has a playbook now
         if s["fault"]:
             assert s["fault"] in FAULTS, s["id"]
             assert FAULTS[s["fault"]]["service"] == s["stage"], s["id"]
 
 
 def test_policy_agrees_with_each_scenarios_promised_outcome():
+    rejections = ("enrich_resubmit", "alternate_source", "reschedule", "credit_review",
+                  "close_duplicate", "cancel_refund")
     for s in SCENARIOS:
-        if s["action"] == "escalate":
-            continue
-        kind = FailureType.REJECTION if s["action"] in ("enrich_resubmit", "alternate_source", "reschedule") \
-            else FailureType.API_ERROR
+        kind = FailureType.DELAY if s["action"] == "expedite" else \
+            FailureType.REJECTION if s["action"] in rejections else FailureType.API_ERROR
         p = policy_engine.check(kind, s["stage"], ResolutionAction(s["action"]))
         assert p["auto_allowed"], s["id"]
+        assert (p["level"] == "auto") == (s["outcome"] == "auto"), s["id"]
 
 
 # ── What Sentinel was taught ─────────────────────────────────────────────────
@@ -75,12 +76,17 @@ def test_missing_confirmation_is_resent():
     assert "confirmation" in rc.cause.lower()
 
 
-def test_duplicates_and_credit_still_need_a_human():
-    for svc, msg in (("oms", "Duplicate order detected"),
-                     ("payment", "Credit limit exceeded: order total $149.99, limit $100.00")):
+def test_former_human_cases_now_have_a_playbook():
+    cases = (("oms", "Duplicate order detected", ResolutionAction.CLOSE_DUPLICATE),
+             ("payment", "Credit limit exceeded: order total $149.99, limit $100.00",
+              ResolutionAction.CREDIT_REVIEW),
+             ("provisioning", "No courier can collect the order before the promised delivery date",
+              ResolutionAction.CANCEL_REFUND))
+    for svc, msg, action in cases:
         rc = root_cause_agent.analyse(_rej(svc, msg))
-        assert rc.suggested_action == ResolutionAction.ESCALATE
-        assert not policy_engine.check(FailureType.REJECTION, svc, rc.suggested_action)["auto_allowed"]
+        assert rc.suggested_action == action
+        p = policy_engine.check(FailureType.REJECTION, svc, action)
+        assert p["auto_allowed"] and p["level"] == "inform"
 
 
 def test_with_no_stock_anywhere_a_human_decides():
@@ -90,7 +96,8 @@ def test_with_no_stock_anywhere_a_human_decides():
 def test_evaluation_expects_the_new_actions():
     assert expected_action({"kind": "rejection", "reason": "Out of stock at the Mumbai warehouse"}) == "alternate_source"
     assert expected_action({"kind": "rejection", "reason": "No field engineer available"}) == "reschedule"
-    assert expected_action({"kind": "rejection", "reason": "Duplicate order detected"}) == "escalate"
+    assert expected_action({"kind": "rejection", "reason": "Duplicate order detected"}) == "close_duplicate"
+    assert expected_action({"kind": "delay"}) == "expedite"
 
 
 # ── Simulator ────────────────────────────────────────────────────────────────

@@ -1,67 +1,65 @@
 # sentinel/resolution/resolution_engine.py
-# Orchestrates: picks the right action, checks policy, then executes.
+# Picks the action, checks the policy, runs it — and keeps people informed like
+# a good operations manager: routine fixes just happen; fixes that touch stock,
+# appointments or money are reported to the owner; anything Sentinel cannot
+# finish becomes one clear YES/NO question.
 
-from sentinel.telemetry.models import (
-    DetectedFailure, RootCause, Resolution,
-    ResolutionAction
-)
+from sentinel import notify
 from sentinel.resolution.actions import (
-    retry_action, enrich_action, escalate_action, reroute_action, token_refresh_action,
-    alternate_source_action, reschedule_action,
+    alternate_source_action, cancel_refund_action, close_duplicate_action,
+    credit_review_action, enrich_action, escalate_action, expedite_action,
+    reroute_action, reschedule_action, retry_action, token_refresh_action,
 )
+from sentinel.resolution.autonomy import AUTO, INFORM
 from sentinel.resolution.policy_engine import policy_engine
+from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction, RootCause
+
+A = ResolutionAction
+SIMPLE = {A.RETRY: retry_action, A.ENRICH_RESUBMIT: enrich_action,
+          A.TOKEN_REFRESH: token_refresh_action, A.REROUTE: reroute_action,
+          A.ALTERNATE_SOURCE: alternate_source_action, A.RESCHEDULE: reschedule_action,
+          A.CREDIT_REVIEW: credit_review_action, A.CLOSE_DUPLICATE: close_duplicate_action,
+          A.EXPEDITE: expedite_action, A.CANCEL_REFUND: cancel_refund_action}
+
+# Fixes that work but change something an owner cares about: tell them afterwards
+INFORM_ON_SUCCESS = {
+    A.ALTERNATE_SOURCE: ("warehouse", "Order sourced from another warehouse"),
+    A.RESCHEDULE: ("field_ops", "Installation rebooked by Sentinel"),
+}
 
 
 class ResolutionEngine:
 
-    async def resolve(
-        self,
-        failure: DetectedFailure,
-        root_cause: RootCause,
-        order_data: dict
-    ) -> Resolution:
-
+    async def resolve(self, failure: DetectedFailure, root_cause: RootCause,
+                      order_data: dict) -> Resolution:
         action = root_cause.suggested_action
+        policy = policy_engine.check(failure.failure_type, failure.service, action)
 
-        # ── 1. Check policy BEFORE acting ──────────────────────────────────
-        policy = policy_engine.check(
-            failure_type=failure.failure_type,
-            service=failure.service,
-            action=action,
-        )
-
-        # If policy says this action must go to human → escalate immediately
         if not policy["auto_allowed"]:
-            res = await escalate_action.execute(failure, root_cause)
-            # Append the policy reason to the description so the operator
-            # knows WHY it wasn't auto-resolved
-            res.description = (
-                res.description +
-                f"\n\n  Policy: {policy['policy_reason']}"
-            )
-            return res
+            return await escalate_action.execute(failure, root_cause, order_data,
+                                                 why=policy["policy_reason"])
 
-        # ── 2. Policy approved — execute the action ─────────────────────────
-        if action == ResolutionAction.RETRY:
-            return await retry_action.execute(failure, order_data)
+        module = SIMPLE.get(action)
+        if module is None:
+            return await escalate_action.execute(failure, root_cause, order_data,
+                                                 why="no automatic fix exists for it")
+        res = await module.execute(failure, order_data)
 
-        if action == ResolutionAction.ENRICH_RESUBMIT:
-            return await enrich_action.execute(failure, order_data)
+        if res.success and action in INFORM_ON_SUCCESS and res.level == AUTO:
+            role, title = INFORM_ON_SUCCESS[action]
+            res.notifications.append(notify.inform(
+                role, failure.order_id, title,
+                f"Order {failure.order_id}: {res.description.splitlines()[0]} "
+                f"Done: {res.result}. No action needed."))
+            res.level = INFORM
 
-        if action == ResolutionAction.TOKEN_REFRESH:
-            return await token_refresh_action.execute(failure, order_data)
-
-        if action == ResolutionAction.REROUTE:
-            return await reroute_action.execute(failure, order_data)
-
-        if action == ResolutionAction.ALTERNATE_SOURCE:
-            return await alternate_source_action.execute(failure, order_data)
-
-        if action == ResolutionAction.RESCHEDULE:
-            return await reschedule_action.execute(failure, order_data)
-
-        # ── 3. Fallback — escalate anything unhandled ───────────────────────
-        return await escalate_action.execute(failure, root_cause)
+        # A routine fix that did not work (e.g. retries exhausted): ask the owner
+        if not res.success and res.level == AUTO:
+            asked = await escalate_action.execute(
+                failure, root_cause, order_data, why=f"{action.value} did not work ({res.result})")
+            asked.description = res.description + "\n\n" + asked.description
+            return asked
+        return res
 
 
 # Singleton

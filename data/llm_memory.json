@@ -110,12 +110,12 @@
     "api_error | payment | 504 | gateway timeout — payment response lost after charge": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796279375,
+      "_saved_at": 1796362754,
       "cause": "The payment service experienced a gateway timeout after processing the charge.",
       "confidence": 0.95,
-      "evidence": "Timeline shows a payment api_error with status 504 and message indicating a timeout after charge.",
+      "evidence": "The timeline shows a payment api_error with status=504 and message 'Gateway Timeout — payment response lost after charge' at 0.57s.",
       "failing_hop": "payment",
-      "reasoning": "A 504 gateway timeout is a transient error. Retrying with the idempotency key is safe because the payment service will return the previous result if the charge already succeeded.",
+      "reasoning": "A 504 gateway timeout is a transient error. Retrying is safe because the payment service uses idempotency keys to ensure charges are not duplicated.",
       "suggested_action": "retry"
     },
     "api_error | provisioning | 504 | gateway timeout — provisioning gateway unreachable": {
@@ -143,57 +143,57 @@
     "delay | payment | None | sla breach: payment still processing after #s (limit #s) — detected while in flight": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097946,
-      "cause": "Payment processing exceeded the 8-second SLA limit.",
-      "confidence": 0.85,
-      "evidence": "Payment stage started at 0.06s and breached the 8s SLA limit while in flight.",
+      "_saved_at": 1796451749,
+      "cause": "The payment processing stage exceeded its 8-second SLA, currently taking longer than expected while still in flight.",
+      "confidence": 0.9,
+      "evidence": "The payment stage started at 0.07s and the timeline indicates a delay warning at 8.2s with no completion event yet.",
       "failing_hop": "payment",
-      "reasoning": "The payment is taking longer than expected but has not definitively failed. A safe retry with the idempotency key will query the payment gateway status without double-charging.",
-      "suggested_action": "retry"
+      "reasoning": "Since the payment is still actively processing past the SLA threshold rather than having failed definitively, the appropriate action is to expedite and monitor the order.",
+      "suggested_action": "expedite"
     },
     "delay | provisioning | None | sla breach: provisioning still processing after #s (limit #s) — detected while in flight": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796279399,
-      "cause": "Provisioning stage exceeded the 8-second SLA threshold, taking longer than expected to complete.",
+      "_saved_at": 1796363626,
+      "cause": "Provisioning service exceeded the 8-second SLA limit during order processing.",
       "confidence": 0.8,
-      "evidence": "The provisioning stage started at 0.22s and was detected as still processing after 8.1s, breaching the 8s limit.",
+      "evidence": "Timeline shows provisioning started at 0.19s and the failure was detected at 8.1s as an SLA breach while still in flight.",
       "failing_hop": "provisioning",
-      "reasoning": "An SLA breach during provisioning requires human review to determine if the downstream fulfillment system is stuck or if manual intervention is needed.",
+      "reasoning": "SLA breaches on provisioning require human operator review to check downstream resource allocation and prevent duplicate fulfillment.",
       "suggested_action": "escalate"
     },
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796279360,
-      "cause": "Product PROD_002 is out of stock at the primary Mumbai warehouse.",
+      "_saved_at": 1796451724,
+      "cause": "The requested product PROD_002 is out of stock at the primary Mumbai warehouse.",
       "confidence": 0.95,
-      "evidence": "Inventory service returned an explicit rejection message stating available quantity is 0 for PROD_002 at the Mumbai warehouse.",
+      "evidence": "The inventory service explicitly rejected the order with the reason 'Out of stock at the Mumbai warehouse: PROD_002 requested 1, available 0'.",
       "failing_hop": "inventory",
-      "reasoning": "The item is unavailable at the designated fulfillment center, so stock should be checked and reserved at an alternative warehouse location.",
+      "reasoning": "Since the item is unavailable at the designated warehouse but may be stocked elsewhere, checking and reserving it at an alternate warehouse is the correct next step before any payment is processed.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796097869,
-      "cause": "Duplicate order submission detected by the order management system.",
+      "_saved_at": 1796451962,
+      "cause": "The order was rejected by the OMS because it was identified as a duplicate submission.",
       "confidence": 1.0,
-      "evidence": "Timeline shows the oms received the order at 0.02s and immediately rejected it at 0.05s with the message 'Duplicate order detected'.",
+      "evidence": "The order event timeline shows an order_rejected event from oms at 0.05s with the reason 'Duplicate order detected'.",
       "failing_hop": "oms",
-      "reasoning": "Duplicate orders require human review or policy intervention to verify if the customer intended to place two separate orders or if it was an accidental double submission.",
-      "suggested_action": "escalate"
+      "reasoning": "Since the order is confirmed as a duplicate by the OMS, the correct operational procedure is to close the duplicate order and retain the original.",
+      "suggested_action": "close_duplicate"
     },
     "rejection | payment | None | credit limit exceeded: order total # limit #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796279386,
+      "_saved_at": 1796451955,
       "cause": "Credit limit exceeded: order total $149.99, limit $100.00",
       "confidence": 1.0,
-      "evidence": "Payment service event order_rejected at 0.19s states credit limit exceeded.",
+      "evidence": "Payment service rejected the order at 0.30s with the message 'Credit limit exceeded: order total $149.99, limit $100.00'.",
       "failing_hop": "payment",
-      "reasoning": "Financial rejection due to credit limit exceeded requires a human decision or customer credit review.",
-      "suggested_action": "escalate"
+      "reasoning": "The payment was declined because the order total exceeds the customer's credit limit by a small margin, which falls under Sentinel's credit review policy to approve the small overage and inform Finance.",
+      "suggested_action": "credit_review"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {
       "_model": "gemini-3.5-flash-lite",
@@ -228,15 +228,26 @@
       "reasoning": "The address data is malformed or contradictory, which can be corrected and the order resubmitted.",
       "suggested_action": "enrich_resubmit"
     },
+    "rejection | provisioning | None | no courier can collect the order before the promised delivery date (no pickup capacity in this area)": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796451967,
+      "cause": "No courier available to collect the order before the promised delivery date due to lack of pickup capacity in the area.",
+      "confidence": 1.0,
+      "evidence": "Provisioning service rejected the order at 0.11s with the exact reason that no courier can collect the order before the promised delivery date.",
+      "failing_hop": "provisioning",
+      "reasoning": "Since the order cannot be delivered on time and no courier can service the pickup, the standard procedure is to cancel the order, release the stock, issue a refund, and notify the customer.",
+      "suggested_action": "cancel_refund"
+    },
     "rejection | provisioning | None | no field engineer available for the booked installation slot (today# #-# pm) in this area": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796279365,
-      "cause": "No field engineer is available for the booked installation slot in the specified area.",
+      "_saved_at": 1796363346,
+      "cause": "No field engineer available for the requested installation time slot.",
       "confidence": 1.0,
-      "evidence": "Provisioning service emitted an order_rejected event with the reason stating no field engineer is available for today's 2-4 PM slot.",
+      "evidence": "Provisioning service rejected the order at 0.18s stating no field engineer is available for today, 2-4 PM.",
       "failing_hop": "provisioning",
-      "reasoning": "The slot is currently fully booked, so the installation cannot proceed. The customer needs to be assigned the earliest available alternative slot.",
+      "reasoning": "The installation slot is fully booked and requires rebooking the earliest available slot with an engineer.",
       "suggested_action": "reschedule"
     }
   }

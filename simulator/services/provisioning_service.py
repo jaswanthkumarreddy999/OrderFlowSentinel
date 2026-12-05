@@ -275,6 +275,19 @@ async def activate(order: OrderPayload, request: Request):
         return {"status": "rejected", "reason": reason, "fixable": True}
     slot = slot or BOOKED_SLOT
 
+    # No courier can collect the parcel before the promised delivery date
+    # (capacity, a strike, a closed hub). Retrying will not help.
+    if fault.fires("no_courier"):
+        reason = ("No courier can collect the order before the promised delivery date "
+                  "(no pickup capacity in this area)")
+        truth.record(order.order_id, "rejection", request, reason=reason)
+        await emit_event({
+            "order_id": order.order_id, "service": "provisioning",
+            "event": "order_rejected", "timestamp": time.time(),
+            "reason": reason, "fixable": False,
+        })
+        return {"status": "rejected", "reason": reason, "fixable": False}
+
     if fault.fires("delay"):
         truth.record(order.order_id, "delay", request,
                      reason="injected processing delay",

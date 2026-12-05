@@ -41,28 +41,28 @@ def test_address_rejection_suggests_enrich():
     assert "address" in rc.cause.lower()
 
 
-def test_credit_rejection_suggests_escalate():
+def test_credit_rejection_suggests_credit_review():
     f = make_failure(
         failure_type=FailureType.REJECTION,
         error_msg="Credit limit exceeded: $900 > $500"
     )
     rc = agent.analyse(f)
-    assert rc.suggested_action == ResolutionAction.ESCALATE
+    assert rc.suggested_action == ResolutionAction.CREDIT_REVIEW
 
 
-def test_delay_suggests_escalate():
+def test_delay_suggests_expedite():
     f = make_failure(
         failure_type=FailureType.DELAY,
         error_msg="SLA breach: oms took 10.0s (limit 3s)"
     )
     rc = agent.analyse(f)
-    assert rc.suggested_action == ResolutionAction.ESCALATE
+    assert rc.suggested_action == ResolutionAction.EXPEDITE
 
 
 if __name__ == "__main__":
     test_504_suggests_retry()
     test_429_suggests_reroute()
     test_address_rejection_suggests_enrich()
-    test_credit_rejection_suggests_escalate()
-    test_delay_suggests_escalate()
+    test_credit_rejection_suggests_credit_review()
+    test_delay_suggests_expedite()
     print("✓ All root cause agent tests passed!")

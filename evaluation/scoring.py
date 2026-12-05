@@ -39,8 +39,20 @@ def expected_action(truth: dict) -> str:
             return "reschedule"
         if "stock" in reason:
             return "alternate_source"
+        if "credit" in reason:
+            return "credit_review"
+        if "duplicate" in reason:
+            return "close_duplicate"
+        if "courier" in reason:
+            return "cancel_refund"
         return "escalate"
-    return "escalate"   # delays → operator awareness
+    return "expedite"   # delays → update the customer, inform ops, see it through
+
+
+def needs_approval(truth: dict) -> bool:
+    """Cases so risky that a person must say YES first. The evaluation's credit
+    fault sets a $100 limit, so every order is far above the 10% Sentinel may approve."""
+    return expected_action(truth) in ("credit_review", "escalate")
 
 
 def _key(order_id: str, service: str, ftype: str) -> tuple:
@@ -108,7 +120,7 @@ def score(truth_entries: List[dict], incidents: List[dict], warnings: Optional[L
             misdiagnosed.append({"order_id": k[0], "service": k[1], "type": k[2],
                                  "expected": exp, "got": rc["suggested_action"]})
         mttd.append(max(0.0, f["detected_at"] - t["onset"]))
-        if exp != "escalate":
+        if not needs_approval(t):
             recoverable += 1
             if res.get("success"):
                 recovered += 1
@@ -119,22 +131,22 @@ def score(truth_entries: List[dict], incidents: List[dict], warnings: Optional[L
     auto_actions, false_auto = 0, []
     for k, inc in detections.items():
         res = inc["resolution"]
-        if not res.get("auto_applied"):
-            continue
+        if not res.get("auto_applied") or res.get("level") == "ask":
+            continue                               # asking a person is not acting alone
         auto_actions += 1
         if k in fp_keys:
             false_auto.append({"order_id": k[0], "why": "acted on a failure that never happened"})
-        elif expected_action(truths[k]) == "escalate":
-            false_auto.append({"order_id": k[0], "why": "auto-acted where policy requires a human"})
+        elif needs_approval(truths[k]):
+            false_auto.append({"order_id": k[0], "why": "acted without the approval policy requires"})
 
     total_incidents = len(detections)
     resolved = sum(1 for inc in detections.values() if inc["resolution"].get("success"))
     escalated_hard = sum(
         1 for k in tp_keys
-        if expected_action(truths[k]) == "escalate"
-        and not detections[k]["resolution"].get("auto_applied")
+        if needs_approval(truths[k]) and (detections[k]["resolution"].get("level") == "ask"
+                                          or not detections[k]["resolution"].get("auto_applied"))
     )
-    hard = sum(1 for k in tp_keys if expected_action(truths[k]) == "escalate")
+    hard = sum(1 for k in tp_keys if needs_approval(truths[k]))
 
     # Who diagnosed, and how often Claude agreed with the rule engine
     diagnosed_by: Dict[str, int] = {}

@@ -67,8 +67,8 @@ KNOWLEDGE_BASE = [
             and f.error_msg and "credit" in f.error_msg.lower()
         ),
         "cause": "Credit limit exceeded — order total exceeds customer's approved credit.",
-        "evidence": "Rejection from {service}: '{error_msg}'. Requires manual credit review or order reduction.",
-        "action": ResolutionAction.ESCALATE,
+        "evidence": "Rejection from {service}: '{error_msg}'. A small overage can be approved within policy; a large one needs Finance.",
+        "action": ResolutionAction.CREDIT_REVIEW,
         "confidence": 0.90
     },
     {
@@ -97,16 +97,26 @@ KNOWLEDGE_BASE = [
             and f.error_msg and "duplicate" in f.error_msg.lower()
         ),
         "cause": "Duplicate order — the customer appears to have submitted the same order twice.",
-        "evidence": "Rejection from {service}: '{error_msg}'. Usually a double click or an app retry. Cancelling the wrong one would lose a real order, so a person confirms which to keep.",
-        "action": ResolutionAction.ESCALATE,
+        "evidence": "Rejection from {service}: '{error_msg}'. Usually a double click or an app retry. If the earlier identical order exists, keep it and close the copy; otherwise ask the order desk.",
+        "action": ResolutionAction.CLOSE_DUPLICATE,
         "confidence": 0.88
     },
     {
         "match": lambda f: f.failure_type == FailureType.DELAY,
         "cause": "Processing delay beyond SLA threshold — the stage took longer than the agreed time window.",
-        "evidence": "{error_msg}. May indicate queue backlog, resource contention, or a stalled callback.",
-        "action": ResolutionAction.ESCALATE,
+        "evidence": "{error_msg}. May indicate queue backlog, resource contention, or a stalled callback. Update the customer, inform the operations lead and see the order through.",
+        "action": ResolutionAction.EXPEDITE,
         "confidence": 0.80
+    },
+    {
+        "match": lambda f: (
+            f.failure_type == FailureType.REJECTION
+            and f.error_msg and "courier" in f.error_msg.lower()
+        ),
+        "cause": "The order cannot be delivered on time — no courier can collect it before the promised date.",
+        "evidence": "Rejection from {service}: '{error_msg}'. A retry will not create courier capacity; undo the order cleanly (refund, release stock, cancel) and tell the customer.",
+        "action": ResolutionAction.CANCEL_REFUND,
+        "confidence": 0.88
     },
 ]
 

@@ -32,6 +32,7 @@ POLICIES = [
         "failure_type": FailureType.API_ERROR,
         "service":      "payment",
         "action":       ResolutionAction.RETRY,
+        "level":        "auto",
         "auto_allowed": True,
         "max_retries":  3,
         "reason": (
@@ -43,6 +44,7 @@ POLICIES = [
         "failure_type": FailureType.API_ERROR,
         "service":      "inventory",
         "action":       ResolutionAction.REROUTE,
+        "level":        "auto",
         "auto_allowed": True,
         "max_retries":  2,
         "reason": (
@@ -54,6 +56,7 @@ POLICIES = [
         "failure_type": FailureType.API_ERROR,
         "service":      "*",
         "action":       ResolutionAction.RETRY,
+        "level":        "auto",
         "auto_allowed": True,
         "max_retries":  3,
         "reason": (
@@ -65,6 +68,7 @@ POLICIES = [
         "failure_type": FailureType.API_ERROR,
         "service":      "*",
         "action":       ResolutionAction.TOKEN_REFRESH,
+        "level":        "auto",
         "auto_allowed": True,
         "max_retries":  1,
         "reason": "Auth token refresh is a safe, non-destructive operation.",
@@ -75,6 +79,7 @@ POLICIES = [
         "failure_type": FailureType.REJECTION,
         "service":      "provisioning",
         "action":       ResolutionAction.ENRICH_RESUBMIT,
+        "level":        "auto",
         "auto_allowed": True,
         "max_retries":  1,
         "reason": (
@@ -87,6 +92,7 @@ POLICIES = [
         "failure_type": FailureType.REJECTION,
         "service":      "inventory",
         "action":       ResolutionAction.ALTERNATE_SOURCE,
+        "level":        "inform",
         "auto_allowed": True,
         "max_retries":  1,
         "reason": (
@@ -99,6 +105,7 @@ POLICIES = [
         "failure_type": FailureType.REJECTION,
         "service":      "provisioning",
         "action":       ResolutionAction.RESCHEDULE,
+        "level":        "inform",
         "auto_allowed": True,
         "max_retries":  1,
         "reason": (
@@ -111,6 +118,7 @@ POLICIES = [
         "failure_type": FailureType.REJECTION,
         "service":      "payment",
         "action":       ResolutionAction.ESCALATE,
+        "level":        "ask",
         "auto_allowed": False,
         "max_retries":  0,
         "reason": (
@@ -122,6 +130,7 @@ POLICIES = [
         "failure_type": FailureType.REJECTION,
         "service":      "inventory",
         "action":       ResolutionAction.ESCALATE,
+        "level":        "ask",
         "auto_allowed": False,
         "max_retries":  0,
         "reason": (
@@ -133,6 +142,7 @@ POLICIES = [
         "failure_type": FailureType.REJECTION,
         "service":      "oms",
         "action":       ResolutionAction.ESCALATE,
+        "level":        "ask",
         "auto_allowed": False,
         "max_retries":  0,
         "reason": (
@@ -146,11 +156,61 @@ POLICIES = [
         "failure_type": FailureType.DELAY,
         "service":      "*",
         "action":       ResolutionAction.ESCALATE,
+        "level":        "ask",
         "auto_allowed": False,
         "max_retries":  0,
         "reason": (
             "SLA delays may indicate systemic issues. Policy requires "
             "operator awareness before any corrective action."
+        ),
+    },
+    # ── Act like a human operator, then inform (asks only above a risk limit) ──
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "payment",
+        "action":       ResolutionAction.CREDIT_REVIEW,
+        "level":        "inform",
+        "auto_allowed": True,
+        "max_retries":  1,
+        "reason": (
+            "A credit manager approves a small overage for a good customer and tells "
+            "Finance afterwards. Above the allowed overage, Finance gets a YES/NO question."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "oms",
+        "action":       ResolutionAction.CLOSE_DUPLICATE,
+        "level":        "inform",
+        "auto_allowed": True,
+        "max_retries":  0,
+        "reason": (
+            "If the earlier identical order exists, keep it and close the copy (it was never "
+            "charged), then tell the customer. Without an earlier order, ask the order desk."
+        ),
+    },
+    {
+        "failure_type": FailureType.DELAY,
+        "service":      "*",
+        "action":       ResolutionAction.EXPEDITE,
+        "level":        "inform",
+        "auto_allowed": True,
+        "max_retries":  0,
+        "reason": (
+            "Tell the customer before they wonder, inform the operations lead, page on-call "
+            "if many orders are slow, and watch the order through."
+        ),
+    },
+    {
+        "failure_type": FailureType.REJECTION,
+        "service":      "provisioning",
+        "action":       ResolutionAction.CANCEL_REFUND,
+        "level":        "inform",
+        "auto_allowed": True,
+        "max_retries":  0,
+        "reason": (
+            "An order that cannot be delivered is undone in reverse (refund, release stock, "
+            "cancel) and the customer told. Refunds above the automatic limit need Finance's YES."
         ),
     },
 ]
@@ -199,6 +259,7 @@ class PolicyEngine:
             return {
                 "allowed":       True,
                 "auto_allowed":  policy["auto_allowed"],
+                "level":         policy.get("level", "auto"),
                 "max_retries":   policy["max_retries"],
                 "policy_reason": policy["reason"],
                 "policy_id":     idx,
@@ -208,6 +269,7 @@ class PolicyEngine:
         return {
             "allowed":       True,
             "auto_allowed":  False,
+            "level":         "ask",
             "max_retries":   0,
             "policy_reason": (
                 "No explicit policy defined for this failure/action combination. "
@@ -225,6 +287,7 @@ class PolicyEngine:
                 "service":      p["service"],
                 "action":       p["action"].value,
                 "auto_allowed": p["auto_allowed"],
+                "level":        p.get("level", "auto"),
                 "max_retries":  p["max_retries"],
                 "reason":       p["reason"],
             }

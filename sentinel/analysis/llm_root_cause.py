@@ -23,6 +23,8 @@ from sentinel.analysis.root_cause_agent import root_cause_agent as rule_agent
 SERVICES = ["api_gateway", "oms", "inventory", "payment", "provisioning", "notification"]
 ACTIONS = [a.value for a in ResolutionAction if a != ResolutionAction.NONE]
 MIN_CONFIDENCE = 0.5
+PLAYBOOK = {ResolutionAction.CREDIT_REVIEW, ResolutionAction.CLOSE_DUPLICATE,
+            ResolutionAction.EXPEDITE, ResolutionAction.CANCEL_REFUND}
 
 SYSTEM_PROMPT = """You are the root-cause analysis agent inside OrderFlow Sentinel, a reliability layer \
 for a multi-service order pipeline: api_gateway → oms → inventory → payment → provisioning → notification.
@@ -43,11 +45,19 @@ cannot double-charge.
 another warehouse (nothing has been charged yet).
 - reschedule: no field engineer is free for the booked installation slot; rebook the earliest slot \
 with an engineer and tell the customer.
-- escalate: anything needing a human decision — financial (credit), duplicate orders, SLA breaches, \
-or when you are unsure.
+- credit_review: payment declined over the credit limit; Sentinel approves a small overage itself \
+and informs Finance, and asks Finance only for a large one.
+- close_duplicate: the order was rejected as a duplicate; Sentinel keeps the earlier identical \
+order, closes the copy and tells the customer.
+- expedite: a stage is running past its SLA; Sentinel updates the customer, informs the operations \
+lead and watches the order through.
+- cancel_refund: the order cannot be delivered (e.g. no courier); Sentinel refunds, releases the \
+stock, cancels and tells the customer.
+- escalate: only when none of the above fits or you are unsure.
 
-A separate policy engine decides whether your recommendation may run automatically, so recommend \
-what is technically right. Base the evidence only on what the timeline shows; say so when evidence \
+Act like an experienced operations agent: prefer the action a capable human operator would take \
+on their own. A separate policy engine decides how much may run without a person (it informs \
+the right people, and asks for approval only when the risk is high), so recommend what is right. Base the evidence only on what the timeline shows; say so when evidence \
 is thin, and lower your confidence accordingly. Keep cause, evidence and reasoning to one or two \
 plain sentences each, written for an on-call operator."""
 
@@ -168,6 +178,14 @@ def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCaus
         confidence = max(0.0, min(1.0, float(data.get("confidence", 0))))
     except (TypeError, ValueError):
         confidence = 0.0
+
+    # Older answers (and cautious models) say "escalate" for cases Sentinel's playbook now
+    # handles like a human agent; use the playbook action when the AI is sure of the cause
+    if action == ResolutionAction.ESCALATE.value and rules.suggested_action in PLAYBOOK \
+            and confidence >= MIN_CONFIDENCE:
+        action = rules.suggested_action.value
+        data = {**data, "reasoning": str(data.get("reasoning", "")).strip()
+                + f" [Handled by Sentinel's playbook: {action}, without waiting for a person.]"}
 
     provider = data.get("_provider", "claude")
     reasoning = str(data.get("reasoning", "")).strip()

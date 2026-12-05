@@ -2,7 +2,7 @@
 # Data models for all telemetry events flowing through Sentinel
 
 from pydantic import BaseModel, Field
-from typing import Optional, Any
+from typing import Any, List, Optional
 from enum import Enum
 import time
 
@@ -22,6 +22,11 @@ class ResolutionAction(str, Enum):
     TOKEN_REFRESH = "token_refresh"
     ALTERNATE_SOURCE = "alternate_source"   # out of stock → reserve at another warehouse
     RESCHEDULE    = "reschedule"            # no engineer → rebook the next free install slot
+    # Act like a human operator or manager, then inform (or, if very risky, ask):
+    CREDIT_REVIEW   = "credit_review"       # over the credit limit → approve a small overage
+    CLOSE_DUPLICATE = "close_duplicate"     # submitted twice → keep the first, close the copy
+    EXPEDITE        = "expedite"            # stage too slow → update the customer, see it through
+    CANCEL_REFUND   = "cancel_refund"       # can't be delivered → refund, release stock, cancel
     NONE          = "none"
 
 
@@ -85,3 +90,7 @@ class Resolution(BaseModel):
     success:     bool = False          # the order was actually recovered
     result:      Optional[str] = None
     timestamp:   float = Field(default_factory=time.time)
+    # How much autonomy was used: "auto" (fixed, nobody bothered), "inform" (fixed,
+    # then the right people were told) or "ask" (a person must answer YES/NO first)
+    level:       str = "auto"
+    notifications: List[int] = Field(default_factory=list)   # ids in the notification centre

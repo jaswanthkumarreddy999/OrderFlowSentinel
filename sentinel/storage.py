@@ -50,6 +50,14 @@ def _db() -> sqlite3.Connection:
                 detail   TEXT
             );
             CREATE INDEX IF NOT EXISTS ix_audit_order ON audit(order_id);
+            CREATE TABLE IF NOT EXISTS notifications (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts       REAL NOT NULL,
+                order_id TEXT,
+                audience TEXT NOT NULL,
+                kind     TEXT NOT NULL,
+                record   TEXT NOT NULL
+            );
         """)
     return _conn
 
@@ -95,6 +103,42 @@ def clear_incidents():
 def delete_order(order_id: str):
     with _lock:
         _db().execute("DELETE FROM incidents WHERE order_id=?", (order_id,))
+        _db().commit()
+
+
+def save_notification(record: dict) -> int:
+    with _lock:
+        cur = _db().execute(
+            "INSERT INTO notifications (ts, order_id, audience, kind, record) VALUES (?,?,?,?,?)",
+            (record["ts"], record.get("order_id"), record["audience"], record["kind"],
+             json.dumps(record, default=str)))
+        _db().commit()
+        return cur.lastrowid
+
+
+def update_notification(nid: int, record: dict):
+    with _lock:
+        _db().execute("UPDATE notifications SET record=? WHERE id=?",
+                      (json.dumps(record, default=str), nid))
+        _db().commit()
+
+
+def load_notifications(limit: int = 500) -> List[dict]:
+    """Most recent notifications, newest first (each with its storage id)."""
+    with _lock:
+        rows = _db().execute("SELECT id, record FROM notifications ORDER BY id DESC LIMIT ?",
+                             (limit,)).fetchall()
+    out = []
+    for rid, rec in rows:
+        r = json.loads(rec)
+        r["id"] = rid
+        out.append(r)
+    return out
+
+
+def clear_notifications():
+    with _lock:
+        _db().execute("DELETE FROM notifications")
         _db().commit()
 
 

@@ -91,6 +91,11 @@ SCENARIOS = {
         "fault": {"type": "no_engineer"},
         "description": "No field engineer free for the booked installation slot"
     },
+    "provisioning_no_courier": {
+        "service": "provisioning",
+        "fault": {"type": "no_courier"},
+        "description": "No courier can deliver before the promised date — order must be cancelled and refunded"
+    },
     "oms_duplicate": {
         "service": "oms",
         "fault": {"type": "reject"},

@@ -57,6 +57,14 @@ async def _drive(s: dict, order: dict):
                                           json={**DEFAULT_ORDER, "order_id": f"{order['order_id']}-WARMUP{i + 1}"})
                     except Exception:
                         pass
+            # A double submission needs the first, genuine order to exist
+            if s.get("pre_order"):
+                _run["phase"] = "the customer places the order (first click)"
+                try:
+                    await client.post(f"{SERVICE_URLS['api_gateway']}/order", timeout=30.0,
+                                      json={**order, "order_id": f"{order['order_id']}-FIRST"})
+                except Exception:
+                    pass
             _run["phase"] = "order"
             if s.get("fault"):
                 await client.post(f"{INJECTOR_URL}/inject/{s['fault']}",

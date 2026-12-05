@@ -380,7 +380,23 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .scn-meta{font-size:.68rem;color:var(--dim)}
 .scn-out{font-size:.6rem;font-weight:800;letter-spacing:.4px;text-transform:uppercase;padding:3px 8px;border-radius:999px;white-space:nowrap}
 .scn-out.auto{background:var(--brand-soft);color:var(--brand)}
-.scn-out.human{background:var(--warn-soft);color:#FBBF24}
+.scn-out.human,.scn-out.approve{background:var(--warn-soft);color:#FBBF24}
+.scn-out.inform{background:var(--info-soft);color:var(--info)}
+.inbox-bar{display:flex;gap:12px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.inbox-bar select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.inbox-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+@media(max-width:1100px){.inbox-grid{grid-template-columns:1fr}}
+.note{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--surface)}
+.note.ask{border-color:rgba(245,158,11,.45);background:var(--warn-soft)}
+.note.done{opacity:.75}
+.note-top{display:flex;justify-content:space-between;gap:10px;font-size:.72rem;color:var(--muted);margin-bottom:6px}
+.note-who{font-weight:700;color:var(--text)}
+.note-title{font-weight:700;margin-bottom:6px}
+.note-msg{white-space:pre-wrap;font-size:.82rem;line-height:1.5}
+.note-actions{display:flex;gap:8px;margin-top:10px}
+.note-actions button{border:0;border-radius:8px;padding:7px 16px;font-weight:800;cursor:pointer}
+.btn-yes{background:var(--brand);color:#04120A}.btn-no{background:var(--surface-2,#1E293B);color:var(--text);border:1px solid var(--line)!important}
+.note-out{margin-top:8px;font-size:.78rem;color:var(--brand)}
 .scn-detail{padding:22px;display:flex;flex-direction:column;gap:16px}
 .scn-hd{display:flex;gap:16px;align-items:flex-start}
 .scn-big{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;background:var(--surface-2);font-size:1.7rem;flex-shrink:0}
@@ -470,6 +486,7 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     <button class="nb" onclick="go(this,'overview')"><span class="ni" data-i="grid"></span>Overview</button>
     <button class="nb" onclick="go(this,'scenarios')"><span class="ni" data-i="play"></span>Scenarios</button>
     <button class="nb" onclick="go(this,'inject')"><span class="ni" data-i="zap"></span>Inject Fault</button>
+    <button class="nb" onclick="go(this,'inbox')"><span class="ni" data-i="bell"></span>Inbox<span class="nbadge" id="nb-inbox"></span></button>
     <div class="nav-label">Monitor</div>
     <button class="nb" onclick="go(this,'live')"><span class="ni" data-i="activity"></span>Live Events<span class="nbadge" id="nb-live"></span></button>
     <button class="nb" onclick="go(this,'orders')"><span class="ni" data-i="box"></span>Orders</button>
@@ -789,7 +806,8 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
         <div class="scn-filter" id="scn-filter">
           <button class="on" onclick="setScnFilter(this,'all')">All</button>
           <button onclick="setScnFilter(this,'auto')">Fixed automatically</button>
-          <button onclick="setScnFilter(this,'human')">Needs a human</button>
+          <button onclick="setScnFilter(this,'inform')">Fixed, then informed</button>
+          <button onclick="setScnFilter(this,'approve')">Asks for approval</button>
         </div>
         <div class="scn-sort">
           <span class="scn-count" id="scn-count"></span>
@@ -833,6 +851,35 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     </div>
 
     <!-- ═══ POLICY ══════════════════════════════════════════════════════════ -->
+    <div class="page" id="page-inbox">
+      <div class="page-head"><div>
+        <div class="page-kicker">Operate · People</div>
+        <h1 class="page-title">Inbox</h1>
+        <div class="page-desc">Sentinel acts on its own and tells the right person what it did. Only very risky decisions wait for a person: one clear question, a recommendation, YES or NO, and a safe default if nobody answers in time.</div>
+      </div></div>
+      <div class="inbox-bar">
+        <label for="inbox-role">Show messages for</label>
+        <select id="inbox-role" onchange="renderInbox()"><option value="">Everyone</option></select>
+        <span class="scn-count" id="inbox-count"></span>
+      </div>
+      <div class="inbox-grid">
+        <div>
+          <div class="panel" style="margin-bottom:16px">
+            <div class="ph"><div class="pt"><span data-i="alert"></span>Waiting for your answer</div></div>
+            <div class="pb" id="inbox-ask"></div>
+          </div>
+          <div class="panel">
+            <div class="ph"><div class="pt"><span data-i="bell"></span>Sentinel acted and informed</div></div>
+            <div class="pb" id="inbox-info" style="max-height:60vh;overflow-y:auto"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="ph"><div class="pt"><span data-i="activity"></span>Messages sent to customers</div></div>
+          <div class="pb" id="inbox-cust" style="max-height:calc(100vh - 260px);overflow-y:auto"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="page" id="page-audit">
       <div class="page-head"><div>
         <div class="page-kicker">Govern &amp; Learn</div>
@@ -1322,7 +1369,7 @@ async function deleteFromSentinel(orderId) {
 }
 
 // ── render helpers ─────────────────────────────────────────────────────────
-const ACTION_ICONS = {retry:'🔄 Retry',enrich_resubmit:'✏️ Fix & Resubmit',reroute:'↪️ Reroute',escalate:'🚨 Escalate',token_refresh:'🔑 Token Refresh',alternate_source:'🏬 Other Warehouse',reschedule:'📅 Reschedule'};
+const ACTION_ICONS = {retry:'🔄 Retry',enrich_resubmit:'✏️ Fix & Resubmit',reroute:'↪️ Reroute',escalate:'🚨 Escalate',token_refresh:'🔑 Token Refresh',alternate_source:'🏬 Other Warehouse',reschedule:'📅 Reschedule',credit_review:'💳 Credit Review',close_duplicate:'👯 Close Duplicate',expedite:'⏩ Expedite',cancel_refund:'↩️ Cancel & Refund'};
 
 function failCard(f) {
   const t = f.failure_type;
@@ -1753,16 +1800,17 @@ function sortedScenarios() {
   const cmp = {
     rank:     (a, b) => a.rank - b.rank,
     stage:    (a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || a.rank - b.rank,
-    outcome:  (a, b) => (a.outcome === b.outcome ? 0 : a.outcome === 'auto' ? -1 : 1) || a.rank - b.rank,
+    outcome:  (a, b) => (OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome]) || a.rank - b.rank,
     category: (a, b) => a.category.localeCompare(b.category) || a.rank - b.rank,
     title:    (a, b) => a.title.localeCompare(b.title),
   }[by] || ((a, b) => a.rank - b.rank);
   return SCN.filter(s => scnFilter === 'all' || s.outcome === scnFilter).sort(cmp);
 }
 
-const outcomePill = s => s.outcome === 'auto'
-  ? '<span class="scn-out auto">Fixed automatically</span>'
-  : '<span class="scn-out human">Needs a human</span>';
+const OUTCOME_ORDER = {auto: 0, inform: 1, approve: 2, human: 3};
+const OUTCOME_LABEL = {auto: 'Fixed automatically', inform: 'Fixed, then informed',
+                       approve: 'Asks for approval', human: 'Needs a human'};
+const outcomePill = s => `<span class="scn-out ${s.outcome}">${OUTCOME_LABEL[s.outcome] || s.outcome}</span>`;
 
 function renderScenarioList() {
   const list = sortedScenarios();
@@ -1907,13 +1955,16 @@ function liveView(s, run) {
         b: `${esc(rc.cause)}<br><span class="scn-dim">${Math.round(rc.confidence * 100)}% confident · recommends <b>${esc(actName(rc.suggested_action))}</b></span>` }
     : { st: f ? 'act' : 'wait', h: 'Diagnosis', b: f ? 'Reading the order\'s timeline to find the cause…' : '—' });
   steps.push(pol
-    ? { st: pol.auto_allowed ? 'done' : 'warn',
-        h: pol.auto_allowed ? 'Policy: safe to fix automatically' : 'Policy: a person must decide',
+    ? { st: pol.level === 'ask' || !pol.auto_allowed ? 'warn' : 'done',
+        h: {auto: 'Policy: fix it automatically', inform: 'Policy: fix it, then inform the owner',
+            ask: 'Policy: ask a person YES/NO'}[pol.level || (pol.auto_allowed ? 'auto' : 'ask')],
         b: esc(pol.reason) }
     : { st: rc ? 'act' : 'wait', h: 'Policy check', b: rc ? 'Checking what may run without a human…' : '—' });
   steps.push(res
-    ? { st: res.success ? 'done' : (pol && !pol.auto_allowed ? 'warn' : 'bad'), t: rel(res.timestamp),
-        h: res.success ? `Fixed: ${actName(res.action)}` : (pol && pol.auto_allowed ? `Tried to fix, then escalated` : 'Escalated with the diagnosis'),
+    ? { st: res.success ? 'done' : (res.level === 'ask' ? 'warn' : 'bad'), t: rel(res.timestamp),
+        h: res.success ? (res.level === 'inform' ? `Fixed, then informed: ${actName(res.action)}` : `Fixed: ${actName(res.action)}`)
+                       : (res.level === 'ask' ? (String(res.result || '').startsWith('waiting') ? 'Asked a person: waiting for YES/NO' : `Answered: ${esc(res.result)}`)
+                                               : `Tried to fix: ${esc(res.result || '')}`),
         b: `<div class="scn-pre">${esc(res.description)}</div>` }
     : { st: pol ? 'act' : 'wait', h: 'Action', b: pol ? (pol.auto_allowed ? `Running: ${esc(actName(pol.action))}…` : 'Preparing the escalation…') : '—' });
 
@@ -1948,6 +1999,64 @@ function liveView(s, run) {
     <div class="tl-wrap">${tl}</div>${result}</div>`;
 }
 
+// ── inbox: what Sentinel told people, and the questions it asked ───────────
+let INBOX = {roles: {}, notifications: [], waiting: 0};
+async function loadInbox() {
+  const d = await api('/notifications?limit=200');
+  if (!d) return;
+  INBOX = d;
+  const sel = $('inbox-role');
+  if (sel.options.length <= 1)
+    for (const [k, v] of Object.entries(d.roles)) if (k !== 'customer') sel.add(new Option(v, k));
+  const b = $('nb-inbox');
+  b.textContent = d.waiting || '';
+  b.className = 'nbadge' + (d.waiting ? ' show' : '');
+  // Redraw only when something changed, so a YES/NO button never moves mid-click
+  const sig = d.notifications.map(n => `${n.id}:${n.status || ''}`).join(',');
+  if (sig !== INBOX_SIG) { INBOX_SIG = sig; renderInbox(); }
+}
+let INBOX_SIG = '';
+function tickCountdowns() {
+  document.querySelectorAll('[data-deadline]').forEach(el => {
+    const left = Math.max(0, Math.round(+el.dataset.deadline - Date.now() / 1000));
+    el.textContent = `${Math.floor(left / 60)}m ${left % 60}s left · default: ${el.dataset.default}`;
+  });
+}
+function noteHtml(n) {
+  const when = new Date(n.ts * 1000).toLocaleTimeString();
+  const waiting = n.kind === 'approval' && n.status === 'waiting';
+  const done = n.kind === 'approval' && !waiting;
+  const left = waiting ? Math.max(0, Math.round(n.deadline - Date.now() / 1000)) : 0;
+  return `<div class="note ${waiting ? 'ask' : ''} ${done ? 'done' : ''}">
+    <div class="note-top"><span>To <span class="note-who">${esc(n.audience_label)}</span>${n.order_id ? ` · order <code>${esc(n.order_id)}</code>` : ''}</span><span>${when}</span></div>
+    <div class="note-title">${esc(n.title)}</div>
+    <div class="note-msg">${esc(n.message)}</div>
+    ${waiting ? `<div class="note-actions">
+        <button class="btn-yes" onclick="answerNote(${n.id},'YES',this)">YES</button>
+        <button class="btn-no" onclick="answerNote(${n.id},'NO',this)">NO</button>
+        <span style="align-self:center;font-size:.75rem;color:var(--muted)" data-deadline="${n.deadline}" data-default="${esc(n.default)}">${Math.floor(left / 60)}m ${left % 60}s left · default: ${esc(n.default)}</span></div>` : ''}
+    ${done ? `<div class="note-out">${esc(n.answer || '')} ${n.answered_by === 'timeout' ? '(no answer in time: safe default)' : n.answered_by ? 'by ' + esc(n.answered_by) : ''} → ${esc(n.outcome || n.status)}</div>` : ''}
+  </div>`;
+}
+function renderInbox() {
+  const role = $('inbox-role').value;
+  const all = INBOX.notifications || [];
+  const mine = all.filter(n => !role || n.audience === role);
+  const asks = mine.filter(n => n.kind === 'approval').sort((a, b) => (b.status === 'waiting') - (a.status === 'waiting') || b.ts - a.ts);
+  const infos = mine.filter(n => n.kind === 'info');
+  const cust = all.filter(n => n.kind === 'customer');
+  $('inbox-ask').innerHTML = asks.map(noteHtml).join('') || '<div class="empty"><p>Nothing needs a decision. Sentinel is handling everything.</p></div>';
+  $('inbox-info').innerHTML = infos.map(noteHtml).join('') || '<div class="empty"><p>No updates yet</p></div>';
+  $('inbox-cust').innerHTML = cust.map(noteHtml).join('') || '<div class="empty"><p>No customer messages yet</p></div>';
+  $('inbox-count').textContent = `${INBOX.waiting || 0} waiting · ${infos.length} updates · ${cust.length} customer messages`;
+}
+async function answerNote(id, answer, btn) {
+  btn.parentElement.querySelectorAll('button').forEach(b => b.disabled = true);
+  const role = $('inbox-role').value || 'operator';
+  await postOp(`${SENTINEL}/notifications/${id}/answer`, {answer, by: role});
+  loadInbox();
+}
+
 // ── init ───────────────────────────────────────────────────────────────────
 paintIcons();
 buildPipeline('ov-pip');
@@ -1957,6 +2066,9 @@ loadScenarios();
 renderPlacedTable();
 tick();
 setInterval(tick, 2000);
+loadInbox();
+setInterval(loadInbox, 2000);
+setInterval(tickCountdowns, 1000);
 
 // Deep links: #<tab> opens that tab (e.g. #scenarios, #rootcause, #audit);
 // #scenarios/<id> also selects that scenario (e.g. #scenarios/out_of_stock).
