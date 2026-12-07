@@ -43,11 +43,12 @@
 <p class="fig"><img src="images/fig_big_picture.png" width="640"></p>
 <p>&nbsp;</p>
 <p><b>Team Power House</b>: T. Jaswanth Kumar Reddy · Sk. Sana Saniya Banu · A. Lakshmi Sindhura · A. Rajeshwari</p>
-<p>Version 2.1 · 5 December 2026 · follows the Jatayu architecture template (TMP-AD-AD-5-002)</p>
+<p>Version 2.2 · 7 December 2026 · follows the Jatayu architecture template (TMP-AD-AD-5-002)</p>
 
 <h2 style="page-break-before:always">Document Revisions</h2>
 <table class="grid">
 <tr><th>Date</th><th>Version</th><th>Description</th><th>Author</th></tr>
+<tr><td>2026-12-07</td><td>2.2</td><td>Customers are told when Sentinel corrects their pincode or moves their installation slot. Scenario 21: an error nobody planned for, which Sentinel detects, explains and hands to a person instead of guessing; a request a service refused (HTTP 4xx) is never retried. The Scenarios tab sorts by how common a problem is and by business value; a scenario guide (SCENARIOS.md) explains every scenario. Fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-05</td><td>2.1</td><td>Mentor connect 2: Sentinel now acts like a human operator. Three autonomy levels by risk (fix; fix and inform; ask YES/NO), a notification centre, plain customer messages, five new playbook actions (credit review, close duplicate, expedite, rebook delivery, cancel and refund as a last resort), scenarios 19 and 20, an Inbox screen, fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-03</td><td>2.0</td><td>Rewritten to be easy to read for anyone: "In plain words" boxes, everyday comparisons, a story of one order. 10 new diagrams and 12 screenshots of the working product. Table of contents and Document Approval added, as in the template.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-01</td><td>1.2</td><td>Saved AI answers replayed when no AI provider can answer; test count, references and dependency note corrected</td><td>Team Power House</td></tr>
@@ -84,7 +85,7 @@
 <ul>
 <li><b>Sentinel core:</b> collecting events, detecting failures, watching slow stages, diagnosing the cause, applying the safety policy, recovering, grouping incidents, the audit trail and the feedback store.</li>
 <li><b>A simulated order pipeline</b> of six services, a second (spare) inventory warehouse, and a fault injector that can make any service fail on purpose.</li>
-<li><b>The operator dashboard</b>, including a Scenarios tab with 20 live business walkthroughs and an Inbox where people get updates and answer Sentinel's YES/NO questions, and the <b>evaluation harness</b> that scores Sentinel.</li>
+<li><b>The operator dashboard</b>, including a Scenarios tab with 21 live business walkthroughs (sortable by how common each problem is and by business value) and an Inbox where people get updates and answer Sentinel's YES/NO questions, and the <b>evaluation harness</b> that scores Sentinel.</li>
 </ul>
 <p><b>Out of scope:</b> real customer or payment data (the use case forbids it), connecting to a real company's order system, running on several servers, and the learning loop that changes decisions from outcomes (planned for Stage 3).</p>
 
@@ -120,7 +121,8 @@
 <tr><td>Sample Architecture Document (template)</td><td>TMP-AD-AD-5-002</td><td>docs/Sample Architecture Document.doc</td></tr>
 <tr><td>Stage 2 pitch deck (5 slides) and pitch script</td><td>Stage 2</td><td>docs/OrderFlow_Sentinel_Pitch.pptx, docs/OrderFlow_Sentinel_Pitch_Script.pdf</td></tr>
 <tr><td>Project README and source code</td><td>main</td><td>github.com/jaswanthkumarreddy999/OrderFlowSentinel</td></tr>
-<tr><td>Evaluation report</td><td>30 Nov 2026 run, seed 42, 20 scenarios</td><td>evaluation/results/latest.md</td></tr>
+<tr><td>Scenario guide: every scenario, how it is detected and solved, who gets which message</td><td>Stage 2</td><td>SCENARIOS.md</td></tr>
+<tr><td>Evaluation report</td><td>7 Dec 2026 run, seed 42, 22 evaluation scenarios, 136 orders</td><td>evaluation/results/latest.md</td></tr>
 </table>
 
 <!-- ════════════════════════════ 2 ════════════════════════════ -->
@@ -156,7 +158,7 @@
 <p>If no AI answers within 12 s, or none is configured, Sentinel replays the answer an AI gave earlier for the same kind of failure (saved in <i>data/llm_memory.json</i> and shown as "saved" on the dashboard). Only when nothing is saved does the rule-based knowledge base answer. All 18 scenarios have saved answers, so a demo still shows an AI diagnosis when every provider is out of quota. Incidents and the audit trail are reloaded from SQLite after a restart, and the Docker container restarts itself if Sentinel's health check fails.</p>
 
 <h2>2.9 Performance</h2>
-<p>Detection must take well under a second and recovery a few seconds, so a stuck order is fixed before the customer notices. The stage watcher checks every order still in progress four times a second. Measured results are in Appendix 2: on average a failure is detected in <b>0.07 s</b> and fixed in <b>3.6 s</b>.</p>
+<p>Detection must take well under a second and recovery a few seconds, so a stuck order is fixed before the customer notices. The stage watcher checks every order still in progress four times a second. Measured results are in Appendix 2: on average a failure is detected in <b>0.06 s</b> and fixed in <b>3.3 s</b>.</p>
 
 <h2>2.10 Other Critical Goals</h2>
 <ul>
@@ -225,7 +227,7 @@
 <p class="cap">Figure 3. Three tiers: user interface, business services, data.</p>
 <p class="fig"><img src="images/dash_overview.png" width="620"></p>
 <p class="cap">Screenshot 1. The operator dashboard's Overview: totals, the live pipeline (Provisioning shown with an active fault), grouped incidents and an early SLA warning.</p>
-<table class="story"><tr><td><span class="story-tag">Story: one laptop order</span> Priya orders a laptop. (1) The <b>gateway</b> accepts it and gives it an order id. (2) <b>Order management</b> records it. (3) <b>Inventory</b> reserves a laptop in the Mumbai warehouse. (4) <b>Payment</b> tries to charge her card, but the payment provider times out. (5) The payment service tells Sentinel. Sentinel spots the failure in 0.07 seconds, the AI says "a temporary timeout, safe to retry", the policy agrees because the retry carries the same receipt number, and Sentinel retries. (6) The charge goes through once, <b>shipping</b> books the courier and <b>notification</b> sends Priya her confirmation. She never knew anything went wrong.</td></tr></table>
+<table class="story"><tr><td><span class="story-tag">Story: one laptop order</span> Priya orders a laptop. (1) The <b>gateway</b> accepts it and gives it an order id. (2) <b>Order management</b> records it. (3) <b>Inventory</b> reserves a laptop in the Mumbai warehouse. (4) <b>Payment</b> tries to charge her card, but the payment provider times out. (5) The payment service tells Sentinel. Sentinel spots the failure in 0.06 seconds, the AI says "a temporary timeout, safe to retry", the policy agrees because the retry carries the same receipt number, and Sentinel retries. (6) The charge goes through once, <b>shipping</b> books the courier and <b>notification</b> sends Priya her confirmation. She never knew anything went wrong.</td></tr></table>
 
 <h2>4.2 Logical/Functional View</h2>
 <p>Inside Sentinel, a failure moves through one chain of components, each a separate module with a narrow job (Figure 4). Two detectors feed the chain: the <b>failure detector</b> checks every incoming event, and the <b>stage watcher</b> finds stages that are taking too long while they are still running. The root-cause agent only <i>recommends</i>; the policy engine decides.</p>
@@ -251,12 +253,12 @@
 <p class="fig"><img src="images/fig_use_cases.png" width="600"></p>
 <p class="cap">Figure 5. Use case view: who does what. Green use cases run with no person involved.</p>
 <h3>Business scenarios</h3>
-<p>Sentinel is shown on 20 problems that real retail and telecom customers meet, one for every fault the simulator can inject. Each runs live from the dashboard's Scenarios tab (Screenshot 3).</p>
+<p>Sentinel is shown on 21 problems, one for every fault the simulator can inject: 20 that real retail and telecom customers meet, plus one error nobody planned for. Each runs live from the dashboard's Scenarios tab (Screenshot 3), which can list them in demo order, by how common the problem is, or by business value. SCENARIOS.md explains each one in detail, including the exact message every person receives.</p>
 <table class="grid">
 <tr><th>#</th><th>Business problem</th><th>Fails at</th><th>Sentinel's response</th><th>Who resolves</th></tr>
-<tr><td>1</td><td>Wrong pincode on the delivery address</td><td>Provisioning</td><td>Corrects it with India Post, resubmits once</td><td>Sentinel</td></tr>
+<tr><td>1</td><td>Wrong pincode on the delivery address</td><td>Provisioning</td><td>Corrects it with India Post, resubmits once, tells the customer the new pincode</td><td>Sentinel</td></tr>
 <tr><td>2</td><td>Item sold out at the nearest warehouse</td><td>Inventory</td><td>Reserves it at another warehouse</td><td>Sentinel</td></tr>
-<tr><td>3</td><td>No engineer free for the installation slot</td><td>Provisioning</td><td>Rebooks the earliest slot within 48 h, tells the customer</td><td>Sentinel</td></tr>
+<tr><td>3</td><td>No engineer free for the installation slot</td><td>Provisioning</td><td>Rebooks the earliest slot within 48 h, tells the customer the new slot, informs field operations</td><td>Sentinel</td></tr>
 <tr><td>4</td><td>Payment gateway times out</td><td>Payment</td><td>Retries with the same idempotency key</td><td>Sentinel</td></tr>
 <tr><td>5</td><td>Charged, but the app shows an error</td><td>Payment</td><td>Retry replays the first charge: no double charge</td><td>Sentinel</td></tr>
 <tr><td>6</td><td>Flash-sale traffic overloads stock checks</td><td>Inventory</td><td>Throttles, reroutes to the spare instance</td><td>Sentinel</td></tr>
@@ -274,6 +276,7 @@
 <tr><td>18</td><td>Payment takes too long to confirm</td><td>Payment</td><td>Updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
 <tr><td>19</td><td>Courier can't collect it on the promised date</td><td>Provisioning</td><td>Books the next courier pickup within 3 days, tells the customer the new date, informs field operations</td><td>Sentinel</td></tr>
 <tr><td>20</td><td>No courier can deliver it this week</td><td>Provisioning</td><td>Tries to rebook first; then refunds, releases the stock, cancels, tells the customer; asks Finance first above the refund limit</td><td>Sentinel, or Finance's YES</td></tr>
+<tr><td>21</td><td>A brand-new error nobody planned for (payment answers HTTP 422 after an overnight API change)</td><td>Payment</td><td>Detects it, the AI explains it; no rule or policy covers it, so it never guesses: asks the on-call engineer YES/NO, and tells the customer if the order has to wait</td><td>On-call engineer's YES</td></tr>
 </table>
 <p class="fig"><img src="images/dash_scenarios_credit_limit.png" width="620"></p>
 <p class="cap">Screenshot 3. The Scenarios tab, labelled Fixed automatically, Fixed then informed, or Asks for approval: each problem explains what the customer sees, why it happens, life without and with Sentinel, and runs live with one click.</p>
@@ -295,7 +298,7 @@
 <tr><td>sentinel/llm.py, llm_check.py, llm_memory.py</td><td>AI provider chain, pre-demo key check, saved AI answers</td></tr>
 <tr><td>sentinel/notify.py, resolution/autonomy.py, incidents.py</td><td>Notification centre (inform, customer messages, YES/NO); risk limits; finishing an incident after an answer</td></tr>
 <tr><td>sentinel/storage.py, feedback/</td><td>SQLite incidents and audit; success rate per action</td></tr>
-<tr><td>simulator/</td><td>The six services, the fault injector (17 faults), the 20 scenarios and their live runner</td></tr>
+<tr><td>simulator/</td><td>The six services, the fault injector (20 faults), the 21 scenarios and their live runner</td></tr>
 <tr><td>dashboard/index.html</td><td>The operator UI, one file, no build step; tabs open directly by link (e.g. #scenarios)</td></tr>
 <tr><td>evaluation/</td><td>Scenario runner and scoring against ground truth</td></tr>
 <tr><td>tests/, .github/workflows/ci.yml</td><td>97 unit tests including the layering guard; lint and tests on every push</td></tr>
@@ -353,6 +356,8 @@
 <li>A service can reply "200 OK" with the real error inside the message, so a fix only counts as successful after both the status code and the message are checked.</li>
 <li>Retries are limited: 3 attempts, waiting 1 s then 2 s. If a routine fix still fails, the owner (e.g. the on-call engineer) gets one YES/NO question: try once more, or keep the order on hold and tell the customer.</li>
 <li>AI answers must match a fixed JSON format; unknown services or actions, timeouts and provider errors fall back to saved answers or rules; confidence below 50% becomes a YES/NO question.</li>
+<li>An error no rule or policy covers (scenario 21) is still detected, because Sentinel watches for any error code, any rejection and any stuck stage, not for named faults. With no policy, the default is to ask the owner YES/NO; Sentinel never guesses a fix.</li>
+<li>A request a service refused as invalid (HTTP 4xx, other than an expired login or a rate limit) is never retried, even if the AI suggests it: sending it again unchanged cannot work.</li>
 <li>The stage-watcher loop catches and logs any error, so it never stops.</li>
 </ul>
 <p class="fig"><img src="images/dash_failures.png" width="620"></p>
@@ -424,28 +429,28 @@
 <h1>Appendix</h1>
 
 <h2>1. Expected Software Response</h2>
-<p>For each injected fault the expected response is fixed by the policy; the evaluation checks that Sentinel did exactly this. Full run of 5 Dec 2026: seed 42, 136 orders, 22 scenarios, 99 real failures, every diagnosis by Gemini.</p>
+<p>For each injected fault the expected response is fixed by the policy; the evaluation checks that Sentinel did exactly this. Full run of 7 Dec 2026: seed 42, 136 orders, 22 scenarios, 97 real failures, every diagnosis by Gemini.</p>
 <table class="grid">
 <tr><th>Scenario (fault rate)</th><th>Expected Sentinel response</th><th>Result</th><th>Mean time to fix</th></tr>
 <tr><td>Item sold out at one warehouse (1.0)</td><td>Reserve at another warehouse; inform the warehouse</td><td>5/5 fixed</td><td>1.1 s</td></tr>
-<tr><td>No engineer for the install slot (1.0)</td><td>Rebook within 48 h; inform field ops</td><td>5/5 fixed</td><td>0.9 s</td></tr>
-<tr><td>Payment gateway 504 (0.5)</td><td>Retry with the same key</td><td>5/6 fixed</td><td>4.3 s</td></tr>
-<tr><td>Payment processor 500 (0.5)</td><td>Retry</td><td>5/6 fixed</td><td>3.4 s</td></tr>
-<tr><td>Charged, reply lost (1.0)</td><td>Retry; payment replays the first charge</td><td>5/5 fixed</td><td>2.8 s</td></tr>
-<tr><td>Expired service login 401 (1.0)</td><td>Refresh the token, retry</td><td>5/5 fixed</td><td>3.3 s</td></tr>
-<tr><td>Inventory 503 (0.5)</td><td>Retry after waiting</td><td>5/6 fixed</td><td>3.7 s</td></tr>
+<tr><td>No engineer for the install slot (1.0)</td><td>Rebook within 48 h; tell the customer; inform field ops</td><td>5/5 fixed</td><td>1.0 s</td></tr>
+<tr><td>Payment gateway 504 (0.5)</td><td>Retry with the same key</td><td>5/6 fixed</td><td>6.4 s</td></tr>
+<tr><td>Payment processor 500 (0.5)</td><td>Retry</td><td>5/6 fixed</td><td>2.5 s</td></tr>
+<tr><td>Charged, reply lost (1.0)</td><td>Retry; payment replays the first charge</td><td>5/5 fixed</td><td>2.4 s</td></tr>
+<tr><td>Expired service login 401 (1.0)</td><td>Refresh the token, retry</td><td>5/5 fixed</td><td>2.3 s</td></tr>
+<tr><td>Inventory 503 (0.5)</td><td>Retry after waiting</td><td>5/6 fixed</td><td>2.5 s</td></tr>
 <tr><td>Inventory rate limit 429 (1.0)</td><td>Throttle, reroute to the spare</td><td>6/6 fixed</td><td>2.3 s</td></tr>
 <tr><td>Order system 500 (0.5)</td><td>Retry with the same order id</td><td>3/4 fixed</td><td>2.3 s</td></tr>
-<tr><td>Activation gateway 504 (0.5)</td><td>Retry</td><td>4/4 fixed</td><td>5.5 s</td></tr>
-<tr><td>Confirmation SMS/email 500 (0.5)</td><td>Resend</td><td>2/3 fixed</td><td>3.7 s</td></tr>
-<tr><td>Address format rejected (0.5)</td><td>Normalise the address, resubmit once</td><td>1/4 fixed ‡</td><td>7.3 s</td></tr>
-<tr><td>Real wrong pincodes + one garbage address</td><td>Fix the pincodes; ask about the garbage one</td><td>5/6 fixed</td><td>6.9 s</td></tr>
-<tr><td>Courier misses the promised date (1.0)</td><td>Book the next pickup; tell the customer; inform field ops</td><td>4/4 rebooked, all delivered</td><td>0.9 s</td></tr>
+<tr><td>Activation gateway 504 (0.5)</td><td>Retry</td><td>3/4 fixed</td><td>2.6 s</td></tr>
+<tr><td>Confirmation SMS/email 500 (0.5)</td><td>Resend</td><td>2/3 fixed</td><td>2.7 s</td></tr>
+<tr><td>Address format rejected (0.5)</td><td>Normalise the address, resubmit once; tell the customer if the pincode changed</td><td>1/4 fixed ‡</td><td>2.0 s</td></tr>
+<tr><td>Real wrong pincodes + one garbage address</td><td>Fix the pincodes and tell the customers; ask about the garbage one</td><td>3 of 4 failures fixed; the garbage one asked</td><td>9.0 s</td></tr>
+<tr><td>Courier misses the promised date (1.0)</td><td>Book the next pickup; tell the customer; inform field ops</td><td>4/4 rebooked, all delivered</td><td>1.9 s</td></tr>
 <tr><td>No courier all week (1.0)</td><td>Refund, release stock, cancel; ask Finance above the limit</td><td>3/4 refunded; 1 above the limit asked Finance</td><td>1.3 s</td></tr>
 <tr><td>Payment 504, long outage (1.0)</td><td>Retry 3 times, then ask on-call YES/NO</td><td>0/5 fixed; 5/5 asked (as designed)</td><td>—</td></tr>
 <tr><td>Credit limit far exceeded (1.0)</td><td>Ask Finance YES/NO; tell the customer</td><td>5/5 asked</td><td>—</td></tr>
 <tr><td>Duplicate with no genuine first order (1.0)</td><td>Ask the order desk YES/NO</td><td>4/4 asked</td><td>—</td></tr>
-<tr><td>Order, payment, activation delays (1.0)</td><td>Warn early, update the customer, inform ops, see it through</td><td>12/12 completed; 12/12 warned early</td><td>6.1 s</td></tr>
+<tr><td>Order, payment, activation delays (1.0)</td><td>Warn early, update the customer, inform ops, see it through</td><td>12/12 completed; 12/12 warned early</td><td>6.2 s</td></tr>
 <tr><td>No fault (baseline)</td><td>Do nothing</td><td>0 false alarms</td><td>—</td></tr>
 </table>
 <p class="small">‡ The injected fault also rejects half of the corrected resubmits whatever the address, so this figure understates the fix. Flaky faults (rate 0.5) can hit every retry too, which is why a few of those show one unfixed order.</p>
@@ -453,14 +458,14 @@
 <h2>2. Performance Bounds</h2>
 <table class="grid">
 <tr><th>Metric</th><th>Target</th><th>Measured</th></tr>
-<tr><td>Detection precision / recall</td><td>High per failure type</td><td><b>100% / 100%</b> (99 failures)</td></tr>
+<tr><td>Detection precision / recall</td><td>High per failure type</td><td><b>100% / 100%</b> (97 failures)</td></tr>
 <tr><td>Root-cause accuracy (hop + action)</td><td>High</td><td><b>100%</b></td></tr>
-<tr><td>False-auto-action rate</td><td>Near zero</td><td><b>0%</b> (0 of 75 automatic actions)</td></tr>
+<tr><td>False-auto-action rate</td><td>Near zero</td><td><b>0%</b> (0 of 72 automatic actions)</td></tr>
 <tr><td>Risky cases sent to a person as YES/NO</td><td>100%</td><td><b>100%</b></td></tr>
-<tr><td>Recoverable failures fixed automatically</td><td>As many as safe</td><td>83.3% (75 of 90; most of the rest by design: a long outage, flaky retries, one refund above the limit)</td></tr>
-<tr><td>Time to detect, mean / median</td><td>Under 1 s</td><td><b>0.066 s</b> / 0.052 s</td></tr>
-<tr><td>Time to fix, mean / median</td><td>A few seconds</td><td><b>3.6 s</b> / 3.1 s</td></tr>
-<tr><td>SLA breaches predicted before they happened</td><td>Before the breach</td><td><b>12 of 12</b>, on average 5.8 s early</td></tr>
+<tr><td>Recoverable failures fixed automatically</td><td>As many as safe</td><td>81.8% (72 of 88; most of the rest by design: a long outage, flaky retries, one refund above the limit)</td></tr>
+<tr><td>Time to detect, mean / median</td><td>Under 1 s</td><td><b>0.063 s</b> / 0.057 s</td></tr>
+<tr><td>Time to fix, mean / median</td><td>A few seconds</td><td><b>3.3 s</b> / 2.3 s</td></tr>
+<tr><td>SLA breaches predicted before they happened</td><td>Before the breach</td><td><b>12 of 12</b>, on average 5.7 s early</td></tr>
 <tr><td>Double charges</td><td>Zero</td><td><b>0</b> of 118 charged orders</td></tr>
 <tr><td>AI and rule engine agreement</td><td>High</td><td>100% of the AI's diagnoses</td></tr>
 <tr><td>AI call time limit</td><td>Recovery never waits on AI</td><td>12 s, then saved answers or rules</td></tr>
@@ -478,16 +483,16 @@
 <li><b>Stage watcher:</b> the only detector for orders that hang without ever reporting back.</li>
 <li><b>Storage and audit:</b> the record that lets every decision be explained afterwards.</li>
 </ul>
-<p>Each has unit tests (97 in total, all passing on 5 Dec 2026) and is exercised by the evaluation harness.</p>
+<p>Each has unit tests (108 in total, all passing on 7 Dec 2026) and is exercised by the evaluation harness.</p>
 
 <h2>4. Review Comments on Architectural POC</h2>
 <table class="grid">
 <tr><th>Comment (mentor connect 1, 30 Nov 2026)</th><th>Response</th></tr>
-<tr><td>Show the top issues customers face, as scenarios in a realistic business setting</td><td>Scenarios tab: 20 business problems, one per fault, each explained and run live (section 4.3)</td></tr>
-<tr><td>Make sure the demo works correctly</td><td>All 20 scenarios run end to end; transient faults make every walkthrough repeatable; saved AI answers keep the AI diagnosis visible even without quota</td></tr>
+<tr><td>Show the top issues customers face, as scenarios in a realistic business setting</td><td>Scenarios tab: 21 business problems, one per fault, each explained and run live, sortable by frequency and business value (section 4.3)</td></tr>
+<tr><td>Make sure the demo works correctly</td><td>All 21 scenarios run end to end; transient faults make every walkthrough repeatable; saved AI answers keep the AI diagnosis visible even without quota</td></tr>
 <tr><td>Focus on the architecture document and the presentation</td><td>Version 2.0 of this document, with diagrams and screenshots, and a 5-slide animated pitch deck with a click-by-click script</td></tr>
 <tr><th>Comment (mentor connect 2, 4 Dec 2026)</th><th>Response</th></tr>
-<tr><td>The project is very good; the demo and documented code weigh most</td><td>Code and tests extended first (97 tests); README documents the new behaviour</td></tr>
+<tr><td>The project is very good; the demo and documented code weigh most</td><td>Code and tests extended first (108 tests); README documents the new behaviour</td></tr>
 <tr><td>Automate with the least human intervention, especially for the customer</td><td>Former "a person decides" cases now have playbooks; the customer is messaged automatically and is never asked to do anything unless truly needed</td></tr>
 <tr><td>The AI should think like a human agent: act, inform higher officials, ask approval only when very risky</td><td>Three autonomy levels by risk; role-based notifications; one clear YES/NO message with a recommendation and a safe default (sections 5.4, 5.6)</td></tr>
 </table>
@@ -497,10 +502,13 @@
 <table class="grid">
 <tr><th>Change</th><th>Reason</th></tr>
 <tr><td>Saved AI answers, replayed when no AI can answer</td><td>A demo or an outage must not lose the AI's explanation when the free quota runs out</td></tr>
-<tr><td>Scenarios tab with 20 business walkthroughs</td><td>Mentor feedback: show real-world issues in a business setting, live and repeatable</td></tr>
+<tr><td>Scenarios tab with 21 business walkthroughs</td><td>Mentor feedback: show real-world issues in a business setting, live and repeatable</td></tr>
+<tr><td>Customer told about a corrected pincode or a moved slot</td><td>Mentor feedback: when Sentinel changes something the customer chose, the customer must hear it from us, with a way to correct it</td></tr>
+<tr><td>Scenario 21 and no retry of refused (4xx) requests</td><td>Shows that an unplanned error is caught and handed to a person safely; repeating a refused request only wastes time</td></tr>
+<tr><td>Sorting scenarios by frequency and business value</td><td>Lets a business reader start with the problems they meet most, or the ones that cost most</td></tr>
 <tr><td>Other-warehouse and rebooking actions</td><td>Stock-outs and missing engineers were always escalated, though a safe automatic fix exists before payment or within 48 h</td></tr>
 <tr><td>Transient faults and recovery-attempt marking</td><td>A live demo of a blip must show the retry succeeding every time, not by chance</td></tr>
-<tr><td>Stage watcher with learned timings</td><td>Delays were only seen after a slow stage finished, and never if it hung; now breaches are predicted 5.8 s early on average</td></tr>
+<tr><td>Stage watcher with learned timings</td><td>Delays were only seen after a slow stage finished, and never if it hung; now breaches are predicted 5.7 s early on average</td></tr>
 <tr><td>AI diagnosis with rule fallback</td><td>Rules alone could not explain new failures or read messy addresses</td></tr>
 <tr><td>Incident clustering</td><td>One outage produced dozens of identical alerts</td></tr>
 <tr><td>SQLite persistence and audit</td><td>Incidents were lost on restart and decisions could not be traced</td></tr>

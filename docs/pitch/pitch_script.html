@@ -66,7 +66,7 @@ when it asks) exactly as written. Fill in the <span class="speaker">Speaker</spa
     <h3>Time plan (about 19 minutes)</h3>
     <table class="timeline">
       <tr><td>Slide 1 · Team &amp; problem</td><td>3 min · 14 clicks</td></tr>
-      <tr><td>Slide 2 · How it works + 20 problems</td><td>4½ min · 28 clicks</td></tr>
+      <tr><td>Slide 2 · How it works + 21 problems</td><td>4½ min · 29 clicks</td></tr>
       <tr><td>Slide 3 · Architecture, one order</td><td>4 min · 12 clicks</td></tr>
       <tr><td>Live demo (optional, after slide 3)</td><td>3 min</td></tr>
       <tr><td>Slide 4 · What it saves</td><td>3 min · 11 clicks</td></tr>
@@ -139,9 +139,10 @@ the Sentinel core and the AI layer.”<span class="tip">Agree the four one-liner
 <!-- ───────────────────────── slide 2 ───────────────────────── -->
 <section class="slide">
 <div class="head"><h2>Slide 2 · How Sentinel heals an order</h2>
-  <span class="meta">4½ min · 28 clicks · <span class="speaker">Speaker: ____________</span></span></div>
-<div class="goal"><b>Goal:</b> five simple steps, then proof of breadth: 20 real problems. 11 Sentinel
-simply fixes, 8 it fixes and then informs the owner, and only 1 asks a person YES/NO.</div>
+  <span class="meta">4½ min · 29 clicks · <span class="speaker">Speaker: ____________</span></span></div>
+<div class="goal"><b>Goal:</b> five simple steps, then proof of breadth: 20 real problems plus one error nobody
+planned for. 11 Sentinel simply fixes, 8 it fixes and then informs the owner, and only 2 ask a person
+YES/NO.</div>
 <table>
 <tr><th>Click</th><th>On screen</th><th>Say</th></tr>
 <tr><td class="n">1</td><td class="see">How Sentinel heals an order</td>
@@ -150,7 +151,7 @@ simply fixes, 8 it fixes and then informs the owner, and only 1 asks a person YE
 <td class="say">Detect, diagnose, decide, recover, verify. Let me take them one by one.</td></tr>
 <tr><td class="n">3</td><td class="see"><span class="grn">1 · Detect</span></td>
 <td class="say">Detect. Every service reports each step it takes. When payment returned an error, Sentinel
-saw it in 0.07 seconds, while the order was still running, not hours later.</td></tr>
+saw it in 0.06 seconds, while the order was still running, not hours later.</td></tr>
 <tr><td class="n">4</td><td class="see"><span class="grn">2 · Diagnose</span></td>
 <td class="say">Diagnose. An AI agent reads that order's whole timeline and names the failing hop, the
 cause, the evidence, and how confident it is. For our laptop: a temporary payment gateway timeout.</td></tr>
@@ -165,16 +166,21 @@ warehouse or rebooks an installation, always through the services' own APIs. The
 <tr><td class="n">7</td><td class="see"><span class="grn">5 · Verify</span></td>
 <td class="say">Verify. Sentinel confirms the order completed, tells the customer and the owner, and
 records every decision. The customer never has to chase anything.</td></tr>
-<tr><td class="n">8</td><td class="see">20 real problems · legend</td>
-<td class="say">That same loop handles 20 real problems from retail and telecom. Green: Sentinel fixes it.
-Blue: it fixes it and informs the owner. Amber, just one: it asks a person YES/NO.</td></tr>
-<tr><td class="n">9–28</td><td class="see">One card per click</td>
+<tr><td class="n">8</td><td class="see">21 problems · legend</td>
+<td class="say">That same loop handles 20 real problems from retail and telecom, plus one nobody planned
+for. Green: Sentinel fixes it. Blue: it fixes it and informs the owner. Amber, just two: it asks a person
+YES/NO.</td></tr>
+<tr><td class="n">9–29</td><td class="see">One card per click</td>
 <td class="say">One sentence per card: the problem, then what Sentinel does. For example:<br>
-“Wrong pincode: Sentinel fixes it using India Post and resubmits.”<br>
+“Wrong pincode: Sentinel fixes it using India Post, resubmits, and tells the customer the new pincode in case it guessed wrong.”<br>
+“No engineer for the slot: it books the next free slot and sends the customer the new time.”<br>
 “Item sold out: it reserves the laptop at another warehouse.”<br>
 “Over the credit limit: a small overage it approves itself; a large one, Finance gets one YES/NO question.”<br>
 “Order submitted twice: it keeps the first, closes the copy, and tells the customer.”<br>
-“Courier misses the date: it books the next pickup and tells the customer; no refund, no lost sale.”
+“Courier misses the date: it books the next pickup and tells the customer; no refund, no lost sale.”<br>
+“And number 21, an error nobody planned for: the payment provider changed its API overnight. Sentinel still
+catches it in under a second and the AI explains it, but there is no rule and no policy for it, so it never
+guesses: the on-call engineer gets one YES/NO question.”
 <span class="tip">About 10 seconds a card. If time is short, read only the bold problem and click on.</span></td></tr>
 </table>
 </section>
@@ -244,30 +250,30 @@ released, cancelled, customer told), then <b>Over the credit limit</b> and answe
 <td class="say">So what does this save? Time, money, and it costs almost nothing in AI.</td></tr>
 <tr><td class="n">2</td><td class="see">Spotting a broken order</td>
 <td class="say">Time first, and these numbers are measured. Spotting a broken order: today hours, with
-Sentinel 0.07 seconds, while it happens.</td></tr>
+Sentinel 0.06 seconds, while it happens.</td></tr>
 <tr><td class="n">3</td><td class="see">Fixing a routine failure</td>
-<td class="say">Fixing a routine failure: today an agent re-keys it by hand; Sentinel does it in about 3.6 seconds.</td></tr>
+<td class="say">Fixing a routine failure: today an agent re-keys it by hand; Sentinel does it in about 3.3 seconds.</td></tr>
 <tr><td class="n">4</td><td class="see">A stage running slow</td>
-<td class="say">A slow stage: today noticed after the SLA is missed; Sentinel warns 5.8 seconds before the breach.</td></tr>
+<td class="say">A slow stage: today noticed after the SLA is missed; Sentinel warns 5.7 seconds before the breach.</td></tr>
 <tr><td class="n">5</td><td class="see">Retrying a payment</td>
 <td class="say">Payment retries: no double charges, zero in 118 charged orders.</td></tr>
-<tr><td class="n">6</td><td class="see">1,666 fixed with no person</td>
+<tr><td class="n">6</td><td class="see">1,636 fixed with no person</td>
 <td class="say">Now money, for a business with one lakh orders a month. If 2 percent fail, that is 2,000
-orders. Sentinel fixed 83.3 percent of recoverable failures in our tests, so about 1,666 need nobody.</td></tr>
-<tr><td class="n">7</td><td class="see">555 hours</td>
-<td class="say">At 20 minutes each, that is 555 hours of agent time every month.</td></tr>
-<tr><td class="n">8</td><td class="see">₹1.67 lakh</td>
-<td class="say">At 300 rupees an hour, about 1.67 lakh rupees a month.</td></tr>
-<tr><td class="n">9</td><td class="see">₹4.17 lakh</td>
-<td class="say">And if even 10 percent of those customers would have abandoned the order, about 4.17
+orders. Sentinel fixed 81.8 percent of recoverable failures in our tests, so about 1,636 need nobody.</td></tr>
+<tr><td class="n">7</td><td class="see">545 hours</td>
+<td class="say">At 20 minutes each, that is 545 hours of agent time every month.</td></tr>
+<tr><td class="n">8</td><td class="see">₹1.64 lakh</td>
+<td class="say">At 300 rupees an hour, about 1.64 lakh rupees a month.</td></tr>
+<tr><td class="n">9</td><td class="see">₹4.09 lakh</td>
+<td class="say">And if even 10 percent of those customers would have abandoned the order, about 4.09
 lakh rupees of sales are protected.</td></tr>
 <tr><td class="n">10</td><td class="see">AI cost bars</td>
 <td class="say">And the AI cost? One diagnosis is about 1,500 tokens. Even if every failure needed its own
 AI call, that is about 1,600 rupees a month on Claude Opus, and 157 rupees on Gemini Flash-Lite.
 In practice it is less: one outage is diagnosed once and the answer is reused. Today our POC runs
 on Gemini's free tier.</td></tr>
-<tr><td class="n">11</td><td class="see">Every ₹1 on AI saves ₹103+</td>
-<td class="say">So every rupee spent on AI saves at least 103 rupees in agent time alone, before counting
+<tr><td class="n">11</td><td class="see">Every ₹1 on AI saves ₹101+</td>
+<td class="say">So every rupee spent on AI saves at least 101 rupees in agent time alone, before counting
 the protected sales.<span class="tip">The money figures are assumptions, shown in the footnote. Offer to rerun them with any company's numbers.</span></td></tr>
 </table>
 </section>
@@ -282,10 +288,10 @@ the protected sales.<span class="tip">The money figures are assumptions, shown i
 <tr><td class="n">1</td><td class="see">From POC to production</td>
 <td class="say">Where do we take this next?</td></tr>
 <tr><td class="n">2</td><td class="see"><span class="grn">Now · Stage 2</span></td>
-<td class="say">Today we have a working POC: one command to run, 20 real scenarios live, every failure
+<td class="say">Today we have a working POC: one command to run, 21 scenarios live, every failure
 detected, no unsafe action, and a Sentinel that fixes, informs, and asks only when it is risky.</td></tr>
 <tr><td class="n">3</td><td class="see"><span class="blu">Stage 3 · Make it smarter</span></td>
-<td class="say">In Stage 3 we make it smarter: from 20 to more than 40 scenarios, like returns, partial
+<td class="say">In Stage 3 we make it smarter: from 21 to more than 40 scenarios, like returns, partial
 shipments and fraud holds. It learns from outcomes, so past fixes become examples for the next
 diagnosis. Notifications go out by real email, SMS and Slack, and we test with overlapping failures.</td></tr>
 <tr><td class="n">4</td><td class="see"><span class="amb">Industrialise</span></td>
@@ -296,8 +302,8 @@ client. The principle never changes: the AI recommends, the policy decides, ever
 <td class="say">Remember the laptop order from the start, the one that failed at payment?</td></tr>
 <tr><td class="n">6</td><td class="see">Every hop turns green · Thank you!</td>
 <td class="say">This time, every hop goes green. Order delivered. Thank you.</td></tr>
-<tr><td class="n">7</td><td class="see">Questions? Sentinel detects them in 0.07 s.</td>
-<td class="say">Questions? Sentinel detects them in 0.07 seconds. Our answers may take slightly longer.
+<tr><td class="n">7</td><td class="see">Questions? Sentinel detects them in 0.06 s.</td>
+<td class="say">Questions? Sentinel detects them in 0.06 seconds. Our answers may take slightly longer.
 <span class="tip">Smile, pause, let them laugh. Then: “We'd love your questions.”</span></td></tr>
 </table>
 </section>
@@ -311,6 +317,11 @@ client. The principle never changes: the AI recommends, the policy decides, ever
 <tr><td>What if the AI is wrong?</td><td>It only recommends. The policy engine decides what may run, answers
 must match a strict format, and anything below 50% confidence goes to a person. The AI agreed with
 our rule engine on 100% of its diagnoses in our latest test run.</td></tr>
+<tr><td>What about an error that is not one of your scenarios?</td><td>Sentinel does not look for named faults:
+any error code, any rejection and any stuck stage is caught. The AI explains it. If no rule and no policy
+covers it, the default is to ask the owner YES/NO, never to guess, and a request the service refused (HTTP
+4xx) is never retried. We show this live as scenario 21. The limit: a service that reports success but
+did the wrong thing is not caught.</td></tr>
 <tr><td>Isn't the data fake?</td><td>The services are simulated, as the use case requires (no real
 customer or payment data). The failures, the events, the recovery and the scoring are real: each
 service keeps its own log of what really failed, and Sentinel is scored against it.</td></tr>
@@ -339,7 +350,7 @@ addresses, not its code.</td></tr>
 <tr><td>Why not let the AI act on its own?</td><td>No hard guarantee against a harmful action on money or
 stock. We want a near-zero false-action rate and a full audit, so a rule-based policy stays in charge.</td></tr>
 <tr><td>How did you test it?</td><td>An evaluation harness: 136 orders across 22 scenarios, scored
-against ground truth. 100% detection, 100% correct diagnosis, 0 unsafe automatic actions, 100 unit
+against ground truth. 100% detection, 100% correct diagnosis, 0 unsafe automatic actions, 108 unit
 tests and CI on every push.</td></tr>
 </table>
 <div class="foot">AI prices on slide 4 are list prices found on 3 Dec 2026 (Gemini 3.5 Flash-Lite $0.30 / $2.50,

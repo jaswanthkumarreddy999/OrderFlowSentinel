@@ -309,10 +309,10 @@ def slide_title(prs):
         "We are four: [introduce each member as they appear].")
 
 
-# ── slide 2: how Sentinel works + the 20 problems ────────────────────────────
+# ── slide 2: how Sentinel works + the 21 problems ────────────────────────────
 STEPS = [
     ("Detect", "Every service reports each step. A failed call, a rejection or a "
-               "stuck stage is caught in 0.07 s, while the order is still running."),
+               "stuck stage is caught in 0.06 s, while the order is still running."),
     ("Diagnose", "The AI reads the order's timeline and names the failing hop, the "
                  "cause, the evidence and how confident it is."),
     ("Decide", "The policy engine, not the AI, decides by risk: fix it, fix it and "
@@ -325,9 +325,9 @@ STEPS = [
 
 # (problem, Sentinel's response, fixed automatically?) in the Scenarios tab's order
 PROBLEMS = [  # (problem, Sentinel's response, level: auto | inform | ask)
-    ("Wrong pincode on the address", "Fixes it via India Post, resubmits", "auto"),
+    ("Wrong pincode on the address", "Fixes it, tells the customer", "auto"),
     ("Item sold out at the warehouse", "Other warehouse; warehouse told", "inform"),
-    ("No engineer for install slot", "Rebooks; customer and field ops told", "inform"),
+    ("No engineer for install slot", "New slot; customer, field ops told", "inform"),
     ("Payment gateway times out", "Retries with the same key", "auto"),
     ("Charged, but app shows an error", "Retry replays the first charge", "auto"),
     ("Flash-sale traffic overload", "Throttles, reroutes to standby", "auto"),
@@ -345,6 +345,7 @@ PROBLEMS = [  # (problem, Sentinel's response, level: auto | inform | ask)
     ("Payment too slow to confirm", "Updates customer, informs ops lead", "inform"),
     ("Courier misses the promised date", "Books the next pickup, tells customer", "inform"),
     ("No courier at all this week", "Refunds, releases, cancels, tells", "inform"),
+    ("A brand-new, unplanned error", "No rule for it: asks on-call YES/NO", "ask"),
 ]
 LEVEL_COLOUR = {"auto": EMERALD, "inform": SKY, "ask": AMBER}
 
@@ -391,7 +392,7 @@ def slide_how(prs):
         expl.append(text(s, lx + d + 0.25, y + 0.3, 4.75, 0.6, how, size=13, color=SOFT,
                          name=f"Step how {name}"))
 
-    # ── right: the 19 problems, 10 rows × 2 columns ──
+    # ── right: the problems, 2 columns (an odd last one spans both) ──
     rx, rw, gx = 6.85, 5.8, 0.12
     cw = (rw - gx) / 2
     sub_r = text(s, rx, 1.72, 2.6, 0.3, f"{len(PROBLEMS)} REAL PROBLEMS", size=12, color=MUTED,
@@ -403,7 +404,8 @@ def slide_how(prs):
                    ("    ●  ", {"color": AMBER}), (f"Asks ({count['ask']})", {})],
                   size=11, color=SOFT, align=PP_ALIGN.RIGHT, name="Legend")
     rows = (len(PROBLEMS) + 1) // 2
-    gy, ch = 2.05, 0.44
+    gy = 2.05
+    ch = 0.44 if rows <= 10 else 0.40
     py_ = (6.95 - gy - ch) / (rows - 1)                 # last row ends at 6.95
     tw = cw - 0.5
     for t, a, _ in PROBLEMS:
@@ -413,7 +415,8 @@ def slide_how(prs):
         row, col = divmod(k, 2)
         x, y = rx + col * (cw + gx), gy + row * py_
         col_ = LEVEL_COLOUR[lv]
-        c = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, cw, ch, fill=CARD,
+        wide = len(PROBLEMS) % 2 == 1 and k == len(PROBLEMS) - 1
+        c = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, rw if wide else cw, ch, fill=CARD,
                   name=f"Problem {k + 1} card")
         c.adjustments[0] = 0.14
         num = text(s, x + 0.12, y, 0.32, ch, f"{k + 1:02d}", size=11, color=col_,
@@ -451,7 +454,7 @@ def slide_how(prs):
 
     s.notes_slide.notes_text_frame.text = (
         "CLICKS: 1 title · 2 the five steps · 3 Detect · 4 Diagnose · 5 Decide · "
-        "6 Recover · 7 Verify · 8 the 20 problems · 9-28 one problem each.\n\n"
+        f"6 Recover · 7 Verify · 8 the {len(PROBLEMS)} problems · 9-{8 + len(PROBLEMS)} one problem each.\n\n"
         "Back to the laptop order that failed at payment.\n"
         "Detect: payment's own event says it returned a 504; Sentinel sees it in under a "
         "tenth of a second.\n"
@@ -462,10 +465,13 @@ def slide_how(prs):
         "Recover: Sentinel retries; the payment goes through.\n"
         "Verify: the order reaches shipping and notification, and every step is in the "
         "audit trail. About three seconds in total.\n\n"
-        "The same loop handles 20 real problems from retail and telecom. Green ones "
+        "The same loop handles 20 real problems from retail and telecom, plus one error nobody "
+        "planned for. Green ones "
         "Sentinel simply fixes. Blue ones it fixes and then tells the person responsible, "
-        "like a good operator would. Amber is the only case it stops for: a large credit "
-        "overage, where Finance gets one clear YES/NO question with a recommendation.")
+        "like a good operator would. Amber are the only cases it stops for: a large credit "
+        "overage, where Finance gets one clear YES/NO question with a recommendation; and number "
+        "21, an error nobody planned for. Sentinel still catches it, the AI explains it, but with "
+        "no rule and no policy it never guesses: the on-call engineer gets one YES/NO question.")
 
 
 # ── slide 3: the architecture, walked through one laptop order ───────────────
@@ -534,7 +540,7 @@ WALK = [
      "A courier strike: nothing can collect the laptop this week. The customer has paid, "
      "the laptop is locked, and the order is stuck.",
      "POST /activate returns a rejection · the event reaches Sentinel"),
-    ("sentinel", EMERALD, "Sentinel diagnoses", "Caught in 0.07 s",
+    ("sentinel", EMERALD, "Sentinel diagnoses", "Caught in 0.06 s",
      "Sentinel flags it at once. A retry won't help, so it tries to book a later courier "
      "pickup, as an operator would. Nothing is free within 3 days: a refund it is.",
      "Failure detector · Claude → Gemini → rules · courier pickup calendar"),
@@ -772,8 +778,8 @@ def slide_arch(prs):
 
 
 # ── slide 4: what it saves ───────────────────────────────────────────────────
-# Measured (evaluation run of 5 Dec 2026, 136 orders, scored against ground truth)
-AUTO_FIXED = 0.833            # share of recoverable failures fixed with no person
+# Measured (evaluation run of 7 Dec 2026, 136 orders, scored against ground truth)
+AUTO_FIXED = 0.818            # share of recoverable failures fixed with no person
 # Assumptions for the money model: change them here and rebuild
 ORDERS_PER_MONTH = 100_000
 FAILURE_RATE = 0.02           # orders that hit a failure
@@ -822,11 +828,11 @@ def slide_value(prs):
     tlab = text(s, lx, 1.72, lw, 0.25, "TIME  ·  MEASURED", size=11, color=MUTED, bold=True,
                 spacing=300, name="Time label")
     rows = [("Spotting a broken order", "Hours later, often when the customer calls",
-             "0.07 s, while it happens"),
+             "0.06 s, while it happens"),
             ("Fixing a routine failure", "An agent re-keys or resubmits by hand",
-             "3.6 s, automatically"),
+             "3.3 s, automatically"),
             ("A stage running slow", "Noticed after the SLA is missed",
-             "Warned 5.8 s before the breach"),
+             "Warned 5.7 s before the breach"),
             ("Retrying a payment", "Risk of double charges and refunds",
              "0 double charges in 118 orders")]
     time_rows = []
@@ -932,8 +938,8 @@ def slide_value(prs):
     s.notes_slide.notes_text_frame.text = (
         "CLICKS: 1 title · 2-5 time, one row each · 6-9 money, one tile each · 10 AI cost "
         "vs savings · 11 punchline and assumptions.\n\n"
-        "Time first, and these are measured: a broken order is found in 0.07 seconds "
-        "instead of hours, a routine failure is fixed in about 3.6 seconds instead of by an agent, "
+        "Time first, and these are measured: a broken order is found in 0.06 seconds "
+        "instead of hours, a routine failure is fixed in about 3.3 seconds instead of by an agent, "
         "slow stages are flagged before the SLA is missed, and retries never charge twice.\n\n"
         f"Money, for a business with {ORDERS_PER_MONTH:,} orders a month. If {FAILURE_RATE:.0%} "
         f"fail, that is {failed:,.0f} orders. Sentinel fixed {AUTO_FIXED:.1%} of recoverable "
@@ -951,12 +957,12 @@ def slide_value(prs):
 ROADMAP = [
     ("NOW  ·  STAGE 2", "Working POC", EMERALD, [
         "One command or one Docker container",
-        "20 real scenarios, run live",
+        "21 scenarios run live, incl. an unplanned error",
         "Acts, then informs; asks YES/NO only when risky",
         "100% detected · 0 unsafe actions",
         "Claude → Gemini → rules, every step audited"]),
     ("STAGE 3  ·  8 WEEKS", "Make it smarter", SKY, [
-        "20 → 40+ scenarios: returns, partial shipments, address changes, fraud holds, "
+        "21 → 40+ scenarios: returns, partial shipments, address changes, fraud holds, "
         "split orders",
         "Learns from outcomes: past fixes become examples",
         "Real email, SMS and Slack for every notification",
@@ -1074,7 +1080,7 @@ def slide_next(prs):
                   align=PP_ALIGN.CENTER, name="Thank you")
     quip = text(s, 0.7, 4.45, 11.95, 0.55,
                 [("Questions? ", {"color": WHITE, "bold": True}),
-                 ("Sentinel detects them in 0.07 s.", {"color": EMERALD, "bold": True})],
+                 ("Sentinel detects them in 0.06 s.", {"color": EMERALD, "bold": True})],
                 size=26, align=PP_ALIGN.CENTER, name="Quip")
     quip2 = text(s, 0.7, 5.05, 11.95, 0.4, "Our answers may take slightly longer.", size=18,
                  color=MUTED, align=PP_ALIGN.CENTER, name="Quip 2")
@@ -1103,14 +1109,14 @@ def slide_next(prs):
     s.notes_slide.notes_text_frame.text = (
         "CLICKS: 1 title · 2 now · 3 Stage 3 · 4 industrialise · 5 the closing pipeline · "
         "6 every hop turns green, thank you · 7 questions.\n\n"
-        "Today we have a working POC: 20 real scenarios, every failure detected, no unsafe "
+        "Today we have a working POC: 21 scenarios, including an error nobody planned for, every failure detected, no unsafe "
         "action. In Stage 3 we make it smarter: more than 40 scenarios, learning from which "
         "fixes worked, real email, SMS and Slack for every notification, and tougher tests. Then we "
         "industrialise: an event stream, PostgreSQL, Kubernetes, company login, connectors "
         "to SAP, Salesforce and Shopify, and a pilot with a real client. The principle never "
         "changes: the AI recommends, the policy decides, and everything is audited.\n\n"
         "[Click] Remember the laptop order from the start? This time every hop goes green. "
-        "[Click] Thank you. Questions? Sentinel detects them in 0.07 seconds; our answers may "
+        "[Click] Thank you. Questions? Sentinel detects them in 0.06 seconds; our answers may "
         "take slightly longer.")
 
 

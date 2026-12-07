@@ -197,7 +197,7 @@ Code: `sentinel/resolution/autonomy.py`, `sentinel/notify.py`, `sentinel/resolut
 | **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
 | **Acts like a human operator** | Three levels of autonomy, decided by risk: **fix it** (routine), **fix it, then inform** the owner (stock, appointments, small refunds or credit overages), or **ask first** (very risky: large refunds, big credit overrides, low AI confidence). Former "needs a person" cases now have a playbook: credit review, close duplicate, expedite a slow stage, rebook a late delivery (refund only if nothing can deliver it that week) |
 | **Clear YES/NO questions** | When a person is needed, Sentinel sends one message: what happened, its recommendation, "Reply YES to …", "Reply NO to …", and the safe default it applies if nobody answers by the deadline. Answered from the dashboard's **Inbox** tab or `POST /notifications/{id}/answer`. Set `SENTINEL_OPERATOR_KEY` to require a key |
-| **Customers kept informed** | The customer gets a plain message whenever something changes (rebooked, refunded, delayed, duplicate closed), ending with what, if anything, they need to do. Usually: nothing |
+| **Customers kept informed** | The customer gets a plain message whenever something changes (pincode corrected, installation slot moved, delivery rebooked, refunded, delayed, duplicate closed), ending with what, if anything, they need to do. Usually: nothing |
 | **Scenario walkthroughs** | A *Scenarios* tab with 21 real-world order problems, one for every injectable fault, including one error nobody planned for (it goes to a person as a YES/NO question) (wrong pincode, item sold out, no engineer for the install slot, payment timeout, charged-but-no-confirmation, flash-sale overload, missing confirmation SMS, credit limit, duplicate order, stuck activation, expired service login and more). Each can be sorted and filtered, explains what the customer sees, why it happens, what happens without Sentinel and what happens with it, and runs live: a real order goes through the pipeline and every step (detect, diagnose, policy, action, outcome) appears as it happens |
 | **Stock re-sourcing and rescheduling** | Out of stock at one warehouse → Sentinel reserves the item at another (before payment, so nothing is charged twice). No engineer for the booked slot → it rebooks the earliest slot within 48 hours and tells the customer. Anything outside those bounds goes to a person |
 | **Charge-once payments** | The payment service keeps a ledger and honours `Idempotency-Key`, so a retry after a lost response replays the charge instead of repeating it. The evaluation reports duplicate charges from that ledger |
@@ -318,7 +318,7 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    100 unit tests, including an architecture guard
+├── tests/                    108 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
 └── docs/                     architecture document, pitch deck and script
     ├── architecture/         document source, diagram generator, screenshots
