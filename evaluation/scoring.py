@@ -30,6 +30,8 @@ def expected_action(truth: dict) -> str:
             return "reroute"
         if code in (401, 403):
             return "token_refresh"
+        if 400 <= (code or 0) < 500:
+            return "escalate"        # the request itself was refused: a person decides
         return "retry"
     if kind == "rejection":
         reason = (truth.get("reason") or "").lower()

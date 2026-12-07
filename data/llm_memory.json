@@ -211,6 +211,17 @@
       "reasoning": "A 401 Unauthorized error due to an expired token requires a token refresh to restore authorized communication with the payment service.",
       "suggested_action": "token_refresh"
     },
+    "api_error | payment | 422 | unprocessable entity — provider now requires field '…' (api version #-# not supported)": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796622757,
+      "cause": "The payment provider rejected the request with a 422 Unprocessable Entity error because the API version is unsupported and a new field 'mandate_ref' is required.",
+      "confidence": 0.8,
+      "evidence": "The payment service timeline entry at 0.14s shows an api_error with status=422 and message stating 'provider now requires field 'mandate_ref' (API version 2026-12 not supported)'.",
+      "failing_hop": "payment",
+      "reasoning": "Since this is an unprocessable entity error due to an outdated API version and a missing provider field requirement that cannot be automatically resolved by a standard retry or data enrichment without code or configuration updates, escalation to the engineering or integration team is necessary.",
+      "suggested_action": "escalate"
+    },
     "api_error | payment | 500 | internal server error — payment processor crash": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",

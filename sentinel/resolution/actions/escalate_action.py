@@ -49,12 +49,20 @@ async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = No
         close_waiting(oid, False, "kept on hold; customer told", "kept on hold")
         return "kept on hold; customer told"
 
+    why = why.strip().rstrip(".")
+    why = why[:1].lower() + why[1:]
+    if root_cause and root_cause.suggested_action == ResolutionAction.ESCALATE:
+        advice = ("fix the cause first, then answer YES so Sentinel sends the order through again; "
+                  "Sentinel has no safe automatic fix for this error")
+    elif root_cause:
+        advice = f"{root_cause.suggested_action.value} ({root_cause.confidence:.0%} sure)"
+    else:
+        advice = "try once more"
     ids = [notify.ask(
         role_for(failure), oid, f"Decision needed: order {oid} at {svc}",
         what_happened=(f"{failure.error_msg or 'The order failed'} Diagnosis: {cause}"
                        + (f" Sentinel stopped because {why}." if why else "")),
-        recommendation=(f"{root_cause.suggested_action.value} ({root_cause.confidence:.0%} sure)"
-                        if root_cause else "try once more"),
+        recommendation=advice,
         yes=(f"let Sentinel try the {svc} step once more now", try_again),
         no=("keep the order on hold and tell the customer it is delayed", hold),
         default="NO")]

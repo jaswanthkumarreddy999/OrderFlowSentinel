@@ -13,7 +13,7 @@ from simulator.services.common import (
 
 SERVICE = "payment"
 app = FastAPI(title="Payment Service")
-# types: None | "504" | "500" | "401" | "delay" | "credit" | "lost_response"
+# types: None | "504" | "500" | "401" | "422" | "delay" | "credit" | "lost_response"
 fault = FaultState()
 truth = TruthLog(SERVICE)
 
@@ -107,6 +107,14 @@ async def charge(order: OrderPayload, request: Request):
         return await _api_error(order.order_id, request, 401,
                                 "Unauthorized — service access token expired",
                                 "Unauthorized")
+
+    # Unplanned fault: the payment provider changed its API overnight. Nothing in
+    # Sentinel was written for HTTP 422 — it shows how an unknown error is handled.
+    if fault.fires("422"):
+        return await _api_error(order.order_id, request, 422,
+                                "Unprocessable Entity — provider now requires field "
+                                "'mandate_ref' (API version 2026-12 not supported)",
+                                "Unprocessable Entity")
 
     if fault.fires("504"):
         return await _api_error(order.order_id, request, 504,

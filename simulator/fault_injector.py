@@ -106,6 +106,12 @@ SCENARIOS = {
         "fault": {"type": "reject"},
         "description": "Customer double-submitted — OMS rejects the order as a duplicate"
     },
+    "payment_unknown_422": {
+        "service": "payment",
+        "fault": {"type": "422"},
+        "description": "A new error nobody planned for: payment rejects with HTTP 422 after "
+                       "an overnight API change"
+    },
     "notification_500": {
         "service": "notification",
         "fault": {"type": "500"},

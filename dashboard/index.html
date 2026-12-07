@@ -1331,6 +1331,7 @@ const FAULTS = [
   {id:'notification_500',     icon:'✉️', title:'Confirmation Not Sent',       desc:'The SMS/email service crashes after the order succeeded. Sentinel resends the confirmation.',           svc:'notification'},
   {id:'oms_duplicate',        icon:'👯', title:'Duplicate Order',             desc:'Order management rejects the order as a duplicate. Sentinel keeps the first order and tells the customer, or asks the order desk if there is none.', svc:'oms'},
   {id:'provisioning_no_courier', icon:'🚚', title:'Courier Misses the Date',  desc:'No courier on the promised day. Sentinel books the next pickup and tells the customer the new date.',    svc:'provisioning'},
+  {id:'payment_unknown_422',  icon:'❓', title:'Brand-New Error',            desc:'Payment rejects every order with an error nobody planned for (HTTP 422). No rule or policy covers it, so Sentinel asks the on-call engineer YES/NO instead of guessing.', svc:'payment'},
   {id:'provisioning_no_courier_week', icon:'↩️', title:'No Courier All Week', desc:'Nothing can deliver this week. Sentinel refunds, releases the stock and cancels; above the limit it asks Finance.', svc:'provisioning'},
 ];
 
@@ -2021,7 +2022,7 @@ function liveView(s, run) {
   } else if (over && res && res.level === 'ask' && String(res.result || '').startsWith('waiting')) {
     result = `<div class="scn-result human"><b>One YES/NO question is waiting in the Inbox.</b><br>
       This decision is too risky for Sentinel alone. The question says what happened, what Sentinel
-      recommends, and what happens if nobody answers in time. The customer has already been told.
+      recommends, and what happens if nobody answers in time. ${res.action === 'escalate' ? 'If the order has to wait, the customer is told it is delayed.' : 'The customer has already been told.'}
       <br><button class="op-btn" onclick="go(document.querySelector('.nb[onclick*=inbox]'),'inbox')">Open Inbox</button></div>`;
   } else if (over && res && res.level === 'ask') {
     result = `<div class="scn-result ${res.success ? 'good' : 'human'}"><b>Answered: ${esc(res.result || '')}</b><br>

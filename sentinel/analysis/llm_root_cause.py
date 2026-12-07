@@ -193,6 +193,16 @@ def validate(failure: DetectedFailure, data: dict, rules: RootCause) -> RootCaus
                   f"instead.]"}
         action = ResolutionAction.EXPEDITE.value
 
+    # A 4xx (other than login or rate limit) means the service refused the request
+    # itself: sending it again unchanged cannot work, so nothing is retried.
+    code = failure.error_code or 0
+    if failure.failure_type == FailureType.API_ERROR and 400 <= code < 500             and code not in (401, 403, 429) and action in (
+                ResolutionAction.RETRY.value, ResolutionAction.REROUTE.value):
+        data = {**data, "reasoning": str(data.get("reasoning", "")).strip()
+                + f" [HTTP {code} means the request itself was refused; repeating it cannot "
+                  f"help, so Sentinel asks a person instead of retrying.]"}
+        action = ResolutionAction.ESCALATE.value
+
     # Older answers (and cautious models) say "escalate" for cases Sentinel's playbook now
     # handles like a human agent; use the playbook action when the AI is sure of the cause
     if action == ResolutionAction.ESCALATE.value and rules.suggested_action in PLAYBOOK \

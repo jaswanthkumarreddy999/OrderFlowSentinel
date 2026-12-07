@@ -1,6 +1,7 @@
-# OrderFlow Sentinel: the 20 scenarios explained
+# OrderFlow Sentinel: the 21 scenarios explained
 
-This guide walks through every scenario in the dashboard's **Scenarios** tab. For each one it says
+This guide walks through all 21 scenarios in the dashboard's **Scenarios** tab: the 20 planned
+problems, plus one error nobody planned for (scenario 21). For each one it says
 what goes wrong, how Sentinel notices, how it decides what to do, what it does, and **who gets which
 message**. Read the first part once, then any scenario on its own.
 
@@ -113,31 +114,33 @@ Both are the team's estimates, not measurements. They live in `simulator/scenari
 | 18 | [Payment declined: over the credit limit](#8-payment-declined-over-the-credit-limit) | Rare | High |
 | 19 | [Login between systems has expired](#15-login-between-systems-has-expired) | Rare | Critical |
 | 20 | [No courier can deliver it this week](#20-no-courier-can-deliver-it-this-week) | Rare | Medium |
+| 21 | [A brand-new error nobody planned for](#21-a-brand-new-error-nobody-planned-for) | Rare | Critical |
 
 ### By business value
 
 | # | Scenario | Value | Why it matters |
 |---|---|---|---|
-| 1 | Charged, but the app shows an error | Critical | Money is taken but the app shows an error: refunds, double charges and lost trust |
-| 2 | Payment gateway times out | Critical | Every checkout passes the gateway; each timeout that is not retried is a lost sale |
-| 3 | Flash-sale traffic overloads stock checks | Critical | Sale traffic is the busiest revenue hour; every throttled order is lost |
-| 4 | Login between systems has expired | Critical | One expired login stops every payment until it is renewed |
-| 5 | Item sold out at the nearest warehouse | High | The sale is lost even though another warehouse holds the stock |
-| 6 | Payment processor crashes mid-checkout | High | A processor error at checkout loses the sale unless retried at once |
-| 7 | Wrong pincode on the delivery address | High | Failed deliveries and return-to-origin shipping costs |
-| 8 | Customer submitted the order twice | High | A double tap can charge twice and ship twice |
-| 9 | Courier can't collect it on the promised date | High | A missed promise leads to cancellations and support calls |
-| 10 | Order system errors on submit | High | Orders fail at submit, before anything is recorded |
-| 11 | Stock system briefly unavailable | High | While stock checks fail, no order can be placed |
-| 12 | Payment declined: over the credit limit | High | Approving wrongly risks bad debt; refusing loses the deal |
-| 13 | No engineer free for the installation slot | Medium | A wasted visit and an unhappy customer |
-| 14 | No courier can deliver it this week | Medium | The customer needs their money back fast, or they dispute it |
-| 15 | Courier system rejects the address format | Medium | The order stalls until a person retypes the address |
-| 16 | Order placed, but no confirmation message | Medium | Customers call support or order again |
-| 17 | Activation gateway doesn't respond | Medium | Paid for, but the service is not switched on |
-| 18 | Payment takes too long to confirm | Medium | Slow payments push customers to retry or give up |
-| 19 | Activation stuck past its SLA | Low | Completes late; the customer only needs an update |
-| 20 | Order system slow to accept orders | Low | Completes, only later than promised |
+| 1 | [Charged, but the app shows an error](#5-charged-but-the-app-shows-an-error) | Critical | Money is taken but the app shows an error: refunds, double charges and lost trust |
+| 2 | [Payment gateway times out](#4-payment-gateway-times-out) | Critical | Every checkout passes the gateway; each timeout that is not retried is a lost sale |
+| 3 | [Flash-sale traffic overloads stock checks](#6-flash-sale-traffic-overloads-stock-checks) | Critical | Sale traffic is the busiest revenue hour; every throttled order is lost |
+| 4 | [Login between systems has expired](#15-login-between-systems-has-expired) | Critical | One expired login between systems stops every payment until it is renewed |
+| 5 | [A brand-new error nobody planned for](#21-a-brand-new-error-nobody-planned-for) | Critical | An unknown error can stop every order at once; catching the first one limits the damage |
+| 6 | [Item sold out at the nearest warehouse](#2-item-sold-out-at-the-nearest-warehouse) | High | The sale is lost even though another warehouse holds the stock |
+| 7 | [Payment processor crashes mid-checkout](#11-payment-processor-crashes-mid-checkout) | High | A processor error at checkout loses the sale unless it is retried at once |
+| 8 | [Wrong pincode on the delivery address](#1-wrong-pincode-on-the-delivery-address) | High | Wrong pincodes cause failed deliveries and return-to-origin shipping costs |
+| 9 | [Customer submitted the order twice](#9-customer-submitted-the-order-twice) | High | A double tap can charge twice and ship twice |
+| 10 | [Courier can't collect it on the promised date](#19-courier-cant-collect-it-on-the-promised-date) | High | A missed delivery promise leads to cancellations and support calls |
+| 11 | [Order system errors on submit](#14-order-system-errors-on-submit) | High | Orders fail right at submit, before anything is recorded |
+| 12 | [Stock system briefly unavailable](#12-stock-system-briefly-unavailable) | High | While stock checks fail, no order can be placed |
+| 13 | [Payment declined: over the credit limit](#8-payment-declined-over-the-credit-limit) | High | Large business orders; approving wrongly risks bad debt, refusing loses the deal |
+| 14 | [No engineer free for the installation slot](#3-no-engineer-free-for-the-installation-slot) | Medium | A missed installation means a wasted visit and an unhappy customer |
+| 15 | [No courier can deliver it this week](#20-no-courier-can-deliver-it-this-week) | Medium | The customer must get their money back fast, or they raise a dispute |
+| 16 | [Courier system rejects the address format](#16-courier-system-rejects-the-address-format) | Medium | The order stalls in an exceptions queue for a person to retype the address |
+| 17 | [Order placed, but no confirmation message](#7-order-placed-but-no-confirmation-message) | Medium | No confirmation makes customers call support or order again |
+| 18 | [Activation gateway doesn't respond](#13-activation-gateway-doesnt-respond) | Medium | The order is paid for but the service is not switched on |
+| 19 | [Payment takes too long to confirm](#18-payment-takes-too-long-to-confirm) | Medium | Slow payments worry customers into retrying or giving up |
+| 20 | [Activation stuck past its SLA](#10-activation-stuck-past-its-sla) | Low | Activation completes late; the customer only needs an update |
+| 21 | [Order system slow to accept orders](#17-order-system-slow-to-accept-orders) | Low | Orders still complete, only later than the promised time |
 
 ### Quick view: who hears about what
 
@@ -163,6 +166,7 @@ Both are the team's estimates, not measurements. They live in `simulator/scenari
 | 18 | Payment slow | INFORM | "Taking a little longer…" | Operations lead (informed) |
 | 19 | Courier misses the date | INFORM | "We booked the next pickup…" | Field operations lead (informed) |
 | 20 | No courier all week | INFORM / ASK | "Cancelled and refunded…" | Finance + warehouse (informed); Finance YES/NO above the refund limit |
+| 21 | Brand-new error | ASK | "Your order is delayed while our team looks into a problem…" (if not fixed) | On-call engineer (YES/NO) |
 
 ---
 
@@ -172,7 +176,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 1. Wrong pincode on the delivery address
 
-**Most common #2 · Very common · Business value #7 · High · Level: AUTO (fixed alone; the customer is told the new pincode)**
+**Most common #2 · Very common · Business value #8 · High · Level: AUTO (fixed alone; the customer is told the new pincode)**
 
 - **The problem.** The customer typed the town correctly but the pincode wrong. The demo order goes
   to *"9 Temple Road, Tirupati, 110001"*: 110001 is a Delhi pincode, not Tirupati.
@@ -199,7 +203,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 2. Item sold out at the nearest warehouse
 
-**Most common #6 · Common · Business value #5 · High · Level: INFORM**
+**Most common #6 · Common · Business value #6 · High · Level: INFORM**
 
 - **The problem.** The order is routed to the Mumbai warehouse, which has none left; the Pune
   warehouse still has stock.
@@ -223,7 +227,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 3. No engineer free for the installation slot
 
-**Most common #12 · Occasional · Business value #13 · Medium · Level: INFORM**
+**Most common #12 · Occasional · Business value #14 · Medium · Level: INFORM**
 
 - **The problem.** A broadband installation was booked for *today, 2–4 PM*, but no engineer is
   free.
@@ -311,7 +315,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 7. Order placed, but no confirmation message
 
-**Most common #4 · Very common · Business value #16 · Medium · Level: AUTO**
+**Most common #4 · Very common · Business value #17 · Medium · Level: AUTO**
 
 - **The problem.** The order succeeded, but the SMS/email service crashed (HTTP 500) before sending
   the confirmation.
@@ -332,7 +336,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 8. Payment declined: over the credit limit
 
-**Most common #18 · Rare · Business value #12 · High · Level: ASK**
+**Most common #18 · Rare · Business value #13 · High · Level: ASK**
 
 - **The problem.** A business customer's order costs more than their approved credit. The demo
   order is **50% over**.
@@ -361,7 +365,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 9. Customer submitted the order twice
 
-**Most common #9 · Common · Business value #8 · High · Level: INFORM**
+**Most common #9 · Common · Business value #9 · High · Level: INFORM**
 
 - **The problem.** A double click or app retry sends the same order twice; order management
   rejects the second as a duplicate.
@@ -385,7 +389,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 10. Activation stuck past its SLA
 
-**Most common #17 · Occasional · Business value #19 · Low · Level: INFORM**
+**Most common #17 · Occasional · Business value #20 · Low · Level: INFORM**
 
 - **The problem.** Provisioning hangs mid-activation and is heading past its 8-second limit.
 - **Fault switched on.** `provisioning_delay`.
@@ -410,7 +414,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 11. Payment processor crashes mid-checkout
 
-**Most common #3 · Very common · Business value #6 · High · Level: AUTO**
+**Most common #3 · Very common · Business value #7 · High · Level: AUTO**
 
 - **The problem.** The payment processor throws an internal error (HTTP 500).
 - **Fault switched on.** `payment_500`, half of calls fail.
@@ -430,7 +434,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 12. Stock system briefly unavailable
 
-**Most common #13 · Occasional · Business value #11 · High · Level: AUTO**
+**Most common #13 · Occasional · Business value #12 · High · Level: AUTO**
 
 - **The problem.** The inventory service is restarting or overloaded for a few seconds (HTTP 503).
 - **Fault switched on.** `inventory_503`, half of calls fail.
@@ -449,7 +453,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 13. Activation gateway doesn't respond
 
-**Most common #15 · Occasional · Business value #17 · Medium · Level: AUTO**
+**Most common #15 · Occasional · Business value #18 · Medium · Level: AUTO**
 
 - **The problem.** The network activation gateway times out (HTTP 504) during maintenance or peak
   load.
@@ -469,7 +473,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 14. Order system errors on submit
 
-**Most common #14 · Occasional · Business value #10 · High · Level: AUTO**
+**Most common #14 · Occasional · Business value #11 · High · Level: AUTO**
 
 - **The problem.** Order management loses its database connection for a moment (HTTP 500).
 - **Fault switched on.** `oms_500`, half of calls fail.
@@ -507,7 +511,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 16. Courier system rejects the address format
 
-**Most common #10 · Common · Business value #15 · Medium · Level: AUTO**
+**Most common #10 · Common · Business value #16 · Medium · Level: AUTO**
 
 - **The problem.** The address *"12 MG Road, Mumbai 400001"* is correct, but the courier system
   wants a stricter format (separators, pincode position).
@@ -528,7 +532,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 17. Order system slow to accept orders
 
-**Most common #16 · Occasional · Business value #20 · Low · Level: INFORM**
+**Most common #16 · Occasional · Business value #21 · Low · Level: INFORM**
 
 - **The problem.** A queue backlog makes order intake slower than its 5-second SLA.
 - **Fault switched on.** `oms_delay`.
@@ -544,7 +548,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 18. Payment takes too long to confirm
 
-**Most common #8 · Common · Business value #18 · Medium · Level: INFORM**
+**Most common #8 · Common · Business value #19 · Medium · Level: INFORM**
 
 - **The problem.** The payment provider is degraded: it answers, but slower than its 8-second SLA.
 - **Fault switched on.** `payment_delay`.
@@ -559,7 +563,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 19. Courier can't collect it on the promised date
 
-**Most common #7 · Common · Business value #9 · High · Level: INFORM**
+**Most common #7 · Common · Business value #10 · High · Level: INFORM**
 
 - **The problem.** The courier partner has no pickup capacity on the planned day.
 - **Fault switched on.** `provisioning_no_courier`.
@@ -580,7 +584,7 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
 
 ### 20. No courier can deliver it this week
 
-**Most common #20 · Rare · Business value #14 · Medium · Level: INFORM (ASK above the refund limit)**
+**Most common #20 · Rare · Business value #15 · Medium · Level: INFORM (ASK above the refund limit)**
 
 - **The problem.** A courier strike or closed region: nothing can collect the order this week.
 - **Fault switched on.** `provisioning_no_courier_week`.
@@ -604,6 +608,66 @@ The numbers below are the **demo order** (the default sort in the Scenarios tab)
   deliver?"** YES = refund, release stock and cancel (then the messages above). NO or no answer =
   keep the order on hold, and the operations lead is told *"Undeliverable order kept on hold …
   please arrange delivery or a decision with the customer."*
+
+### 21. A brand-new error nobody planned for
+
+**Most common #21 · Rare · Business value #5 · Critical · Level: ASK**
+
+This scenario shows what happens when something goes wrong that is **not** one of the 20 above.
+
+- **The problem.** The payment provider changed its API overnight. It now rejects every order
+  with **HTTP 422** *"Unprocessable Entity: provider now requires field 'mandate_ref'"*. Nobody
+  wrote a rule, a playbook or a policy for this error, on purpose.
+- **Fault switched on.** `payment_unknown_422`.
+- **Without Sentinel.** Every order fails at payment until someone spots the pattern in the logs,
+  often hours later.
+- **How Sentinel detects it.** Exactly like any other error: an `api_error` event with a status
+  code. Sentinel does not need to know an error in advance to notice it.
+- **How it decides.**
+  - The AI reads the order's events and explains the cause (for example "the provider changed its
+    API"). The rule engine finds **no matching rule**: *"Unknown failure, no matching rule in
+    knowledge base."*
+  - Even if the AI suggests a retry, Sentinel overrules it: a 4xx error (other than an expired
+    login or a rate limit) means the service refused the request itself, so sending it again
+    unchanged cannot help.
+  - **No policy** covers this failure, so the default applies: **ask a person**.
+- **What it does.** Sends the on-call engineer one YES/NO question with the diagnosis filled in.
+  It does not retry, change or cancel anything on its own.
+
+| Who | Message |
+|---|---|
+| On-call engineer | **"Decision needed: order … at payment"**. What happened (the 422 error and the AI's diagnosis), Sentinel's recommendation, *Reply YES to let Sentinel try the payment step once more now / Reply NO to keep the order on hold and tell the customer it is delayed.* |
+| Customer | Nothing yet. After the answer, if the order still cannot go through: "Your order … is delayed while our team looks into a problem. We will update you. No action is needed from you." |
+| On-call engineer | If 5 orders hit the same error within 5 minutes: "Possible outage in payment". |
+
+- **After the answer.**
+  - **YES** (typically after the engineer has fixed the cause): Sentinel tries the payment once
+    more. If it goes through, the order completes; if not, the customer is told it is delayed.
+  - **NO, or no answer in 15 minutes:** the order is kept on hold and the customer is told it is
+    delayed.
+- **Afterwards.** The AI's diagnosis is saved, so the same error is recognised again even when the
+  AI is unavailable. To let Sentinel fix this error alone in future, a developer adds a rule and a
+  policy for it, and it becomes a planned scenario.
+
+### What about other errors that are not in this guide?
+
+Scenario 21 is one example; any unplanned error goes the same way:
+
+1. **Detected anyway.** Sentinel looks for three general signs, not for named faults: any error
+   code from any service, any rejection whatever its reason, and any stage that is too slow or
+   stuck (which also catches a service that crashes and goes silent).
+2. **Explained by the AI**, with three guards: an answer naming an unknown service or action is
+   thrown away; below 50% confidence the answer becomes "ask a person"; a stage that is still
+   running is never retried.
+3. **Policy default is ASK.** If no policy covers the failure and the fix, Sentinel asks the owner:
+   the on-call engineer for system errors; for a rejection, the owner of that step (Finance for
+   payment, warehouse for inventory, field operations for provisioning, order desk for OMS).
+4. **Nothing is lost.** The customer is told if their order is delayed, and every step is in the
+   audit trail.
+
+Two limits: Sentinel only sees the events services send, so a service that reports success but did
+the wrong thing (for example shipped the wrong item) is not caught. And a new kind of error is never
+fixed automatically the first time; that needs a rule and a policy first.
 
 ---
 

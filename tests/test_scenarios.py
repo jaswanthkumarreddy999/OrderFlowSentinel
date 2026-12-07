@@ -36,7 +36,8 @@ def test_every_scenario_is_complete_and_its_fault_exists():
         for key in ("title", "category", "stage", "outcome", "action", "customer_sees", "why", "without", "with", "solves"):
             assert s[key], (s["id"], key)
         assert s["outcome"] in ("auto", "inform", "approve")
-        assert s["action"] != "escalate", s["id"]     # every scenario has a playbook now
+        # every planned scenario has a playbook; only the unplanned one goes to a person
+        assert (s["action"] == "escalate") == bool(s.get("unplanned")), s["id"]
         if s["fault"]:
             assert s["fault"] in FAULTS, s["id"]
             assert FAULTS[s["fault"]]["service"] == s["stage"], s["id"]
@@ -45,7 +46,7 @@ def test_every_scenario_is_complete_and_its_fault_exists():
 def test_policy_agrees_with_each_scenarios_promised_outcome():
     rejections = ("enrich_resubmit", "alternate_source", "reschedule", "credit_review",
                   "close_duplicate", "cancel_refund", "rebook_delivery")
-    for s in SCENARIOS:
+    for s in (x for x in SCENARIOS if not x.get("unplanned")):
         kind = FailureType.DELAY if s["action"] == "expedite" else \
             FailureType.REJECTION if s["action"] in rejections else FailureType.API_ERROR
         p = policy_engine.check(kind, s["stage"], ResolutionAction(s["action"]))
@@ -162,3 +163,44 @@ def test_every_scenario_has_a_frequency_and_business_value_rank():
     for s in SCENARIOS:
         assert s["frequency"] in {"Very common", "Common", "Occasional", "Rare"}
         assert s["value"] in {"Critical", "High", "Medium", "Low"} and s["value_why"]
+
+
+# ── An error nobody planned for ──────────────────────────────────────────────
+
+def _unknown_422():
+    return DetectedFailure(order_id="T", failure_type=FailureType.API_ERROR, service="payment",
+                           error_code=422, error_msg="Unprocessable Entity — provider now "
+                           "requires field 'mandate_ref'")
+
+
+def test_unknown_error_has_no_rule_and_goes_to_a_person():
+    rc = root_cause_agent.analyse(_unknown_422())
+    assert rc.suggested_action == ResolutionAction.ESCALATE
+    assert "unknown" in rc.cause.lower()
+    p = policy_engine.check(FailureType.API_ERROR, "payment", ResolutionAction.ESCALATE)
+    assert not p["auto_allowed"] and p["level"] == "ask"
+    assert expected_action({"kind": "api_error", "code": 422}) == "escalate"
+
+
+def test_ai_is_not_allowed_to_retry_a_refused_request():
+    from sentinel.analysis.llm_root_cause import validate
+    f = _unknown_422()
+    answer = {"failing_hop": "payment", "cause": "Provider API changed", "evidence": "HTTP 422",
+              "confidence": 0.9, "suggested_action": "retry", "reasoning": "Try again."}
+    rc = validate(f, answer, root_cause_agent.analyse(f))
+    assert rc.suggested_action == ResolutionAction.ESCALATE
+    assert "refused" in rc.reasoning
+
+
+def test_payment_produces_the_unplanned_422(quiet, monkeypatch):
+    from simulator.services import payment_service as pay
+    monkeypatch.setattr(pay, "emit_event", quiet)
+    pay.fault.set({"type": "422"})
+    try:
+        with TestClient(pay.app) as c:
+            body = c.post("/charge", json={"order_id": "T-422", "customer_id": "CUST_001",
+                                           "product_id": "PROD_001", "quantity": 1,
+                                           "address": "12 MG Road, Mumbai 400001"}).json()
+        assert body["status_code"] == 422
+    finally:
+        pay.fault.set({"type": None})
