@@ -278,8 +278,8 @@
 <tr><td>20</td><td>No courier can deliver it this week</td><td>Provisioning</td><td>Tries to rebook first; then refunds, releases the stock, cancels, tells the customer; asks Finance first above the refund limit</td><td>Sentinel, or Finance's YES</td></tr>
 <tr><td>21</td><td>A brand-new error nobody planned for (payment answers HTTP 422 after an overnight API change)</td><td>Payment</td><td>Detects it, the AI explains it; no rule or policy covers it, so it never guesses: asks the on-call engineer YES/NO, and tells the customer if the order has to wait</td><td>On-call engineer's YES</td></tr>
 </table>
-<p class="fig"><img src="images/dash_scenarios_credit_limit.png" width="620"></p>
-<p class="cap">Screenshot 3. The Scenarios tab, labelled Fixed automatically, Fixed then informed, or Asks for approval: each problem explains what the customer sees, why it happens, life without and with Sentinel, and runs live with one click.</p>
+<p class="fig"><img src="images/dash_scenarios.png" width="620"></p>
+<p class="cap">Screenshot 3. The Scenarios tab, sorted by highest business value, with scenario 21 (an error nobody planned for) open. Each problem shows how common it is, its business value and whether Sentinel fixes it, fixes it then informs, or asks for approval; it explains what the customer sees, why it happens, life without and with Sentinel, and runs live with one click.</p>
 <p><b>How the scenarios are staged.</b> The six services are simulated, but each has a built-in fault switch that makes it fail the way a real system would: an HTTP error, a rejection with a business reason, or a stage that runs too long. The fault injector flips one switch. Sentinel is never told: it only sees the events the services send, exactly as it would from real systems, and the evaluation marks it against a ground-truth log it cannot read. Recovery uses real alternative paths: a second warehouse, a calendar of engineer slots, a payment ledger and an identity service.</p>
 
 <h2>4.4 Implementation/System View</h2>
