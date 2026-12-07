@@ -216,6 +216,7 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .fs-inventory   {background:rgba(250,204,21,.12);color:#FDE047}
 .fs-provisioning{background:var(--violet-soft);color:#C4B5FD}
 .fs-oms         {background:rgba(45,212,191,.12);color:#5EEAD4}
+.fs-notification{background:var(--info-soft);color:var(--info)}
 .clear-btn{width:100%;padding:13px;background:var(--brand-soft);border:1px solid rgba(2,245,118,.4);border-radius:10px;color:var(--brand);font-size:.86rem;font-weight:700;cursor:pointer;transition:all .15s}
 .clear-btn:hover{background:rgba(2,245,118,.18)}
 
@@ -1309,14 +1310,20 @@ const FAULTS = [
   {id:'inventory_503',        icon:'📦', title:'Inventory Unavailable',       desc:'Inventory DB overloaded — HTTP 503. Sentinel detects the service is down.',                         svc:'inventory'},
   {id:'inventory_429',        icon:'🚦', title:'Inventory Rate Limit',        desc:'Too many requests to inventory — HTTP 429. Sentinel throttles and re-routes to the fallback instance.',                                     svc:'inventory'},
   {id:'provisioning_address', icon:'📍', title:'Address Validation Failure',  desc:'Provisioning rejects the order — address invalid. Sentinel normalises and resubmits automatically.',svc:'provisioning'},
-  {id:'oms_delay',            icon:'🐌', title:'OMS Processing Delay',        desc:'OMS takes longer than its 5s SLA. Sentinel raises an alert.',                                           svc:'oms'},
-  {id:'payment_delay',        icon:'⏳', title:'Payment Processing Delay',    desc:'Payment takes longer than its 8s SLA. Sentinel alerts the operator.',                                   svc:'payment'},
+  {id:'oms_delay',            icon:'🐌', title:'OMS Processing Delay',        desc:'OMS takes longer than its 5s SLA. Sentinel warns early, updates the customer and informs the ops lead.',                                           svc:'oms'},
+  {id:'payment_delay',        icon:'⏳', title:'Payment Processing Delay',    desc:'Payment takes longer than its 8s SLA. Sentinel updates the customer, informs the ops lead and sees it through.',                                   svc:'payment'},
   {id:'oms_500',              icon:'🔥', title:'OMS Internal Error',          desc:'Order Management System crashes. Sentinel detects and retries.',                                    svc:'oms'},
   {id:'provisioning_504',     icon:'📡', title:'Activation Gateway Timeout',  desc:'Provisioning gateway returns HTTP 504. Sentinel retries with back-off and idempotency keys.', svc:'provisioning'},
   {id:'payment_lost_response',icon:'🧾', title:'Charged, Reply Lost',         desc:'Payment charges the card, then the reply times out (HTTP 504). Sentinel retries with the same idempotency key, so the customer is charged once.', svc:'payment'},
   {id:'payment_401',          icon:'🔑', title:'Expired Access Token',        desc:'Payment rejects calls with HTTP 401. Sentinel fetches a fresh token and retries.', svc:'payment'},
-  {id:'provisioning_delay',   icon:'🧊', title:'Stuck Activation',            desc:'Provisioning hangs mid-flight. The stage watcher warns early, then flags the breach while the order is still stuck.', svc:'provisioning'},
-  {id:'payment_credit',       icon:'💳', title:'Credit Limit Exceeded',       desc:'Payment rejects the order — a financial decision. Policy forbids auto-action, so Sentinel escalates.', svc:'payment'},
+  {id:'provisioning_delay',   icon:'🧊', title:'Stuck Activation',            desc:'Provisioning hangs mid-flight. The stage watcher warns early; Sentinel updates the customer and sees the order through.', svc:'provisioning'},
+  {id:'payment_credit',       icon:'💳', title:'Credit Limit Exceeded',       desc:'Payment rejects the order: over the credit limit. Up to 10% over, Sentinel approves and informs Finance; further over, Finance gets one YES/NO question.', svc:'payment'},
+  {id:'inventory_stockout',   icon:'🏬', title:'Sold Out at One Warehouse',   desc:'The Mumbai warehouse has no stock. Sentinel reserves the item at the Pune warehouse and informs the warehouse manager.', svc:'inventory'},
+  {id:'provisioning_no_engineer', icon:'🧰', title:'No Engineer for the Slot', desc:'No field engineer for the booked install slot. Sentinel rebooks the earliest free slot and tells the customer.', svc:'provisioning'},
+  {id:'notification_500',     icon:'✉️', title:'Confirmation Not Sent',       desc:'The SMS/email service crashes after the order succeeded. Sentinel resends the confirmation.',           svc:'notification'},
+  {id:'oms_duplicate',        icon:'👯', title:'Duplicate Order',             desc:'Order management rejects the order as a duplicate. Sentinel keeps the first order and tells the customer, or asks the order desk if there is none.', svc:'oms'},
+  {id:'provisioning_no_courier', icon:'🚚', title:'Courier Misses the Date',  desc:'No courier on the promised day. Sentinel books the next pickup and tells the customer the new date.',    svc:'provisioning'},
+  {id:'provisioning_no_courier_week', icon:'↩️', title:'No Courier All Week', desc:'Nothing can deliver this week. Sentinel refunds, releases the stock and cancels; above the limit it asks Finance.', svc:'provisioning'},
 ];
 
 function buildFaultGrid() {

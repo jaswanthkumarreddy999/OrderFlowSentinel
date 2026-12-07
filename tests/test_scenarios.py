@@ -144,3 +144,12 @@ def test_install_slots_are_header_safe():
     for slot in [prov.BOOKED_SLOT] + [s["slot"] for s in prov.OPEN_SLOTS]:
         slot.encode("ascii")
     assert any(s["hours_ahead"] <= 48 for s in prov.OPEN_SLOTS)
+
+
+def test_dashboard_offers_every_injectable_fault():
+    import re
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "dashboard" / "index.html").read_text(encoding="utf-8")
+    block = html[html.index("const FAULTS = ["):]
+    block = block[:block.index("];")]
+    assert set(re.findall(r"id:'([a-z0-9_]+)'", block)) == set(FAULTS)
