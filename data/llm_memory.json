@@ -17,12 +17,12 @@
     "12 mg road, mumbai 400001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461161,
+      "_saved_at": 1796617153,
       "confidence": 1.0,
       "district": "Mumbai",
       "is_address": true,
       "locality": "",
-      "notes": "Standard urban address format.",
+      "notes": "Standard urban address with clear street, town, and pincode.",
       "pincode_in_text": "400001",
       "state": "Maharashtra",
       "street": "12 MG Road",
@@ -112,15 +112,29 @@
       "street": "7 Brigade Road",
       "town": "Bangalore"
     },
+    "77 lake view, bangalore 000000": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796616567,
+      "confidence": 0.9,
+      "district": "Bangalore Urban",
+      "is_address": true,
+      "locality": "",
+      "notes": "Pincode is placeholder",
+      "pincode_in_text": "000000",
+      "state": "Karnataka",
+      "street": "77 Lake View",
+      "town": "Bangalore"
+    },
     "9 temple road, tirupati, 110001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796615960,
+      "_saved_at": 1796617097,
       "confidence": 0.9,
       "district": "Chittoor",
       "is_address": true,
       "locality": "",
-      "notes": "Pincode appears mismatched with Tirupati (110001 is Delhi), but address details are clear.",
+      "notes": "Pincode does not match Tirupati region, kept as provided.",
       "pincode_in_text": "110001",
       "state": "Andhra Pradesh",
       "street": "9 Temple Road",
@@ -277,12 +291,12 @@
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796615987,
-      "cause": "Product PROD_002 is out of stock at the designated Mumbai warehouse.",
+      "_saved_at": 1796616639,
+      "cause": "Product PROD_002 is out of stock at the primary Mumbai warehouse.",
       "confidence": 0.95,
-      "evidence": "The inventory service explicitly rejected the order with the message 'Out of stock at the Mumbai warehouse: PROD_002 requested 1, available 0'.",
+      "evidence": "Inventory service rejected the order at 0.11s stating PROD_002 requested 1, available 0.",
       "failing_hop": "inventory",
-      "reasoning": "Since the item is unavailable at the primary warehouse, checking and reserving stock at an alternative warehouse will allow the order to proceed without cancellation.",
+      "reasoning": "Since the item is unavailable at the designated warehouse, the order should be rerouted to check stock and reserve from an alternate warehouse.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
@@ -310,12 +324,12 @@
     "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796616222,
+      "_saved_at": 1796617152,
       "cause": "The shipping address format was not recognised by the provisioning service.",
       "confidence": 0.95,
-      "evidence": "Provisioning service rejected the order with message Address validation failed: '123 Main St, Mumbai 400001' — unrecognised format.",
+      "evidence": "Timeline shows provisioning rejected the order at 0.21s with the error message 'Address validation failed: '12 MG Road, Mumbai 400001' — unrecognised format'.",
       "failing_hop": "provisioning",
-      "reasoning": "The address needs to be corrected to match a known format before resubmitting the order for provisioning.",
+      "reasoning": "The address data is malformed or unrecognised by the validator, requiring correction and resubmission of the order.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecoverable format# expected: street# city# pincode": {
@@ -327,6 +341,17 @@
       "evidence": "At 0.18s, provisioning rejected the order with the message 'Address validation failed: 'bad-address-no-postcode' — unrecoverable format.'",
       "failing_hop": "provisioning",
       "reasoning": "The address data is missing necessary formatting like a postcode. Correcting the address will allow the provisioning service to process the order successfully.",
+      "suggested_action": "enrich_resubmit"
+    },
+    "rejection | provisioning | None | address validation failed: no valid #-digit pincode found in address# address: '…'": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796616566,
+      "cause": "The shipping address contains an invalid 6-digit pincode (000000), causing provisioning validation to reject the order.",
+      "confidence": 0.99,
+      "evidence": "Timeline shows provisioning service rejected the order with message 'Address validation failed: No valid 6-digit pincode found in address. Address: 77 Lake View, Bangalore 000000'.",
+      "failing_hop": "provisioning",
+      "reasoning": "The address data is malformed due to a zeroed pincode. Correcting the address will allow the order to be successfully resubmitted through the pipeline.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to bangalore gpo# but address mentions '…'# address: '…'": {
@@ -371,6 +396,17 @@
       "evidence": "The timeline shows an order_rejected event from the provisioning service with the message detailing a pincode mismatch between New Delhi GPO and Tirupati.",
       "failing_hop": "provisioning",
       "reasoning": "The error is caused by fixable incorrect data in the order address. Correcting the pincode or city and resubmitting will allow the provisioning phase to succeed.",
+      "suggested_action": "enrich_resubmit"
+    },
+    "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to new delhi# but address mentions '…'# address: '…'": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796617096,
+      "cause": "Address validation failed due to a mismatch between the provided pincode '110001' and the city 'Tirupati'.",
+      "confidence": 0.98,
+      "evidence": "Provisioning service rejected the order at 2.03s with the error message indicating pincode '110001' belongs to New Delhi while the address mentions Tirupati.",
+      "failing_hop": "provisioning",
+      "reasoning": "The shipping address data is inconsistent, which is a fixable data problem. Correcting the pincode or city will allow the provisioning step to succeed upon resubmission.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to rail bhawan# but address mentions '…'# address: '…'": {
@@ -431,12 +467,12 @@
     "rejection | provisioning | None | no field engineer available for the booked installation slot (today# #-# pm) in this area": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796460511,
-      "cause": "No field engineer is available for the requested installation time slot.",
+      "_saved_at": 1796617129,
+      "cause": "No field engineer is available for the customer's requested installation time slot.",
       "confidence": 1.0,
-      "evidence": "Provisioning service rejected the order at 0.47s with the message 'No field engineer available for the booked installation slot (today, 2-4 PM) in this area'.",
+      "evidence": "The provisioning service rejected the order with the message 'No field engineer available for the booked installation slot (today, 2-4 PM) in this area'.",
       "failing_hop": "provisioning",
-      "reasoning": "The installation slot is currently unstaffed, so the order must be rebooked for the earliest available time with an engineer and the customer notified.",
+      "reasoning": "Since the specific installation slot is unavailable, the order needs to be rebooked for the earliest available engineer slot and the customer notified.",
       "suggested_action": "reschedule"
     }
   }

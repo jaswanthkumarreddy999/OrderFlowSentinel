@@ -10,6 +10,7 @@ import httpx
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
 from sentinel.resolution.actions.retry_action import call_with_backoff, get_idempotency_key
 from sentinel.config import SERVICE_URLS
+from sentinel import notify
 
 MAX_HOURS = 48
 
@@ -46,10 +47,16 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
     if not ok:
         return _escalate(failure, f"Rebooking for {slot['slot']} failed: {last_error}.",
                          "rebook_failed — escalated")
+    booked = cal.get("booked", "booked slot")
+    told = await notify.tell_customer(failure.order_id, (
+        f"Your installation slot for order {failure.order_id} is updated: no engineer "
+        f"was free for {booked}, so we booked {slot['slot']}. Nothing to do; "
+        f"if this time does not suit you, please contact us."), order_data)
     return Resolution(
         order_id=failure.order_id, action=ResolutionAction.RESCHEDULE,
-        description=(f"No engineer for the booked slot ({cal.get('booked', 'booked slot')}).\n"
+        description=(f"No engineer for the booked slot ({booked}).\n"
                      f"  Rebooked the earliest slot with a free engineer: {slot['slot']} "
                      f"({slot['hours_ahead']} h from now, within the {MAX_HOURS} h policy).\n"
                      f"  The order is activated and the customer was sent the new time."),
-        auto_applied=True, success=True, result=f"rebooked for {slot['slot']}")
+        auto_applied=True, success=True, result=f"rebooked for {slot['slot']}",
+        notifications=[told])

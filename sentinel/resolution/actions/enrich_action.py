@@ -10,6 +10,8 @@ from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAct
 from sentinel.config import SERVICE_URLS
 from sentinel.resolution.actions.retry_action import response_failed
 from sentinel.resolution.address_llm import parse_address
+from sentinel.resolution.autonomy import AUTO, INFORM
+from sentinel import notify
 
 # ── Local fallback cache (used only if India Post API is unreachable) ─────────
 _LOCAL_PINCODE = {
@@ -407,6 +409,17 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
                 if old_pin == correct_pin else
                 f"  Old pin  : {old_pin or 'missing'} → New pin: {correct_pin}")
     if success:
+        # The customer gave a wrong pincode: tell them what we changed, so
+        # they can correct us if we guessed the wrong area. Information only.
+        ids, level = [], AUTO
+        if old_pin != correct_pin:
+            ids.append(await notify.tell_customer(failure.order_id, (
+                f"We corrected the pincode on your order {failure.order_id}: "
+                f"{old_pin or 'none given'} does not match {city_label}, so we used "
+                f"{correct_pin}. Delivery address: {corrected}. "
+                f"Your order is going ahead. If this is not right, please contact us "
+                f"to correct it."), enriched_order))
+            level = INFORM
         return Resolution(
             order_id=failure.order_id,
             action=ResolutionAction.ENRICH_RESUBMIT,
@@ -420,7 +433,9 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
             ),
             auto_applied=True,
             success=True,
-            result="success"
+            result=("success; customer told the new pincode" if ids else "success"),
+            level=level,
+            notifications=ids,
         )
 
     reason = data.get("reason", str(data))

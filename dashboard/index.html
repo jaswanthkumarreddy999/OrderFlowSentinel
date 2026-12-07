@@ -1992,6 +1992,10 @@ function liveView(s, run) {
       ? 'Order cancelled and refunded — the customer was told at once.'
       : res.action === 'rebook_delivery'
         ? 'Order kept: delivery rebooked and the customer told the new date.'
+        : res.action === 'enrich_resubmit' && res.level === 'inform'
+          ? 'Order completed — the customer was told the corrected pincode.'
+        : res.action === 'reschedule'
+          ? 'Order completed — the customer got the new slot; field ops informed.'
         : res.level === 'inform'
           ? 'Order completed — Sentinel informed the people responsible.'
           : 'Order completed — the customer never noticed.';
