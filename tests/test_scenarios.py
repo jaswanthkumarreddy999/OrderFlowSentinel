@@ -153,3 +153,12 @@ def test_dashboard_offers_every_injectable_fault():
     block = html[html.index("const FAULTS = ["):]
     block = block[:block.index("];")]
     assert set(re.findall(r"id:'([a-z0-9_]+)'", block)) == set(FAULTS)
+
+
+def test_every_scenario_has_a_frequency_and_business_value_rank():
+    n = len(SCENARIOS)
+    assert sorted(s["freq_rank"] for s in SCENARIOS) == list(range(1, n + 1))
+    assert sorted(s["value_rank"] for s in SCENARIOS) == list(range(1, n + 1))
+    for s in SCENARIOS:
+        assert s["frequency"] in {"Very common", "Common", "Occasional", "Rare"}
+        assert s["value"] in {"Critical", "High", "Medium", "Low"} and s["value_why"]

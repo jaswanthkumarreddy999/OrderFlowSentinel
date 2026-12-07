@@ -405,6 +405,12 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .scn-title{font-family:var(--display);font-size:1.2rem;font-weight:700;margin:4px 0 8px;line-height:1.3}
 .scn-chips{display:flex;gap:6px;flex-wrap:wrap}
 .scn-chip{font-size:.66rem;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+.scn-val{font-size:.62rem;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.scn-val.Critical{background:var(--bad-soft,rgba(248,113,113,.14));color:var(--bad,#F87171)}
+.scn-val.High{background:var(--warn-soft,rgba(251,191,36,.14));color:var(--warn,#FBBF24)}
+.scn-val.Medium{background:var(--info-soft);color:var(--info)}
+.scn-val.Low{background:var(--surface-2);color:var(--muted)}
+.scn-why{font-size:.74rem;color:var(--muted);margin-top:8px;line-height:1.45}
 .scn-story{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .scn-box{background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:12px 13px}
 .scn-box p{font-size:.78rem;color:var(--text);line-height:1.55}
@@ -815,6 +821,8 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
           <label for="scn-sort">Sort by</label>
           <select id="scn-sort" onchange="renderScenarioList()">
             <option value="rank">Demo order</option>
+            <option value="freq">Most common problem first</option>
+            <option value="value">Highest business value first</option>
             <option value="stage">Where it fails in the pipeline</option>
             <option value="outcome">Fixed automatically first</option>
             <option value="category">Category</option>
@@ -1806,6 +1814,8 @@ function sortedScenarios() {
   const by = $('scn-sort').value;
   const cmp = {
     rank:     (a, b) => a.rank - b.rank,
+    freq:     (a, b) => a.freq_rank - b.freq_rank,
+    value:    (a, b) => a.value_rank - b.value_rank,
     stage:    (a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || a.rank - b.rank,
     outcome:  (a, b) => (OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome]) || a.rank - b.rank,
     category: (a, b) => a.category.localeCompare(b.category) || a.rank - b.rank,
@@ -1821,13 +1831,16 @@ const outcomePill = s => `<span class="scn-out ${s.outcome}">${OUTCOME_LABEL[s.o
 
 function renderScenarioList() {
   const list = sortedScenarios();
+  const by = $('scn-sort').value;
+  const num = s => by === 'freq' ? s.freq_rank : by === 'value' ? s.value_rank : s.rank;
   $('scn-count').textContent = `${list.length} of ${SCN.length} scenarios`;
   $('scn-list').innerHTML = list.map(s => `
     <button class="scn-card${s.id === scnSel ? ' on' : ''}" onclick="selectScenario('${s.id}')">
-      <span class="scn-num">${s.rank}</span>
+      <span class="scn-num">${num(s)}</span>
       <span class="scn-ic">${s.icon}</span>
       <span class="scn-main"><span class="scn-t">${esc(s.title)}</span>
-        <span class="scn-meta">${esc(s.category)} · fails at ${STAGE_NAME[s.stage]}</span></span>
+        <span class="scn-meta">${esc(s.category)} · ${esc(s.frequency)} ·
+          <span class="scn-val ${s.value}">${esc(s.value)} value</span></span></span>
       ${outcomePill(s)}
     </button>`).join('') || '<div class="empty"><p>No scenarios match this filter</p></div>';
 }
@@ -1850,7 +1863,10 @@ function renderScenarioDetail() {
         <div class="scn-kick">Scenario ${s.rank} · ${esc(s.industry)}</div>
         <h2 class="scn-title">${esc(s.title)}</h2>
         <div class="scn-chips"><span class="scn-chip">${esc(s.category)}</span>
-          <span class="scn-chip">Fails at ${STAGE_NAME[s.stage]}</span>${outcomePill(s)}</div>
+          <span class="scn-chip">Fails at ${STAGE_NAME[s.stage]}</span>
+          <span class="scn-chip">${esc(s.frequency)} · #${s.freq_rank} most common</span>
+          <span class="scn-val ${s.value}">${esc(s.value)} business value · #${s.value_rank}</span>${outcomePill(s)}</div>
+        <div class="scn-why">Why it matters: ${esc(s.value_why)}</div>
       </div>
     </div>
     <div class="scn-story">

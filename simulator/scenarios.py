@@ -487,3 +487,60 @@ DEFAULT_ORDER = {
     "quantity": 1,
     "address": "12 MG Road, Mumbai 400001",
 }
+
+
+# ── How often each problem happens, and what it is worth ──────────────────
+# Two extra ways to order the Scenarios tab. Both are the team's estimates
+# from how Indian e-commerce and telecom order flows fail today (UPI and card
+# gateways, pincode errors, courier capacity); they are not measured here.
+#
+#   frequency: 1 = the problem operations teams see most often.
+#   value:     1 = the most money or customer trust at risk if it is not fixed.
+#
+# id: (freq_rank, how often, value_rank, business value, why it matters)
+RANKING = {
+    "payment_timeout":            (1,  "Very common", 2,  "Critical",
+        "Every checkout passes the gateway; each timeout that is not retried is a lost sale."),
+    "wrong_address":              (2,  "Very common", 7,  "High",
+        "Wrong pincodes cause failed deliveries and return-to-origin shipping costs."),
+    "payment_crash":              (3,  "Very common", 6,  "High",
+        "A processor error at checkout loses the sale unless it is retried at once."),
+    "confirmation_missing":       (4,  "Very common", 16, "Medium",
+        "No confirmation makes customers call support or order again."),
+    "charged_no_confirmation":    (5,  "Common",      1,  "Critical",
+        "Money is taken but the app shows an error: refunds, double charges and lost trust."),
+    "out_of_stock":               (6,  "Common",      5,  "High",
+        "The sale is lost even though another warehouse holds the stock."),
+    "shipping_unavailable":       (7,  "Common",      9,  "High",
+        "A missed delivery promise leads to cancellations and support calls."),
+    "payment_slow":               (8,  "Common",      18, "Medium",
+        "Slow payments worry customers into retrying or giving up."),
+    "duplicate_order":            (9,  "Common",      8,  "High",
+        "A double tap can charge twice and ship twice."),
+    "address_format_rejected":    (10, "Common",      15, "Medium",
+        "The order stalls in an exceptions queue for a person to retype the address."),
+    "flash_sale":                 (11, "Occasional",  3,  "Critical",
+        "Sale traffic is the busiest revenue hour; every throttled order is lost."),
+    "no_engineer":                (12, "Occasional",  13, "Medium",
+        "A missed installation means a wasted visit and an unhappy customer."),
+    "stock_system_down":          (13, "Occasional",  11, "High",
+        "While stock checks fail, no order can be placed."),
+    "order_system_error":         (14, "Occasional",  10, "High",
+        "Orders fail right at submit, before anything is recorded."),
+    "activation_gateway_timeout": (15, "Occasional",  17, "Medium",
+        "The order is paid for but the service is not switched on."),
+    "order_intake_slow":          (16, "Occasional",  20, "Low",
+        "Orders still complete, only later than the promised time."),
+    "activation_stuck":           (17, "Occasional",  19, "Low",
+        "Activation completes late; the customer only needs an update."),
+    "credit_limit":               (18, "Rare",        12, "High",
+        "Large business orders; approving wrongly risks bad debt, refusing loses the deal."),
+    "expired_service_login":      (19, "Rare",        4,  "Critical",
+        "One expired login between systems stops every payment until it is renewed."),
+    "shipping_impossible":        (20, "Rare",        14, "Medium",
+        "The customer must get their money back fast, or they raise a dispute."),
+}
+
+for _s in SCENARIOS:
+    (_s["freq_rank"], _s["frequency"], _s["value_rank"],
+     _s["value"], _s["value_why"]) = RANKING[_s["id"]]

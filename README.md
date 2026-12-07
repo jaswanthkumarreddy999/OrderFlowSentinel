@@ -8,6 +8,7 @@
 |---|---|
 | Architecture document | [docs/OrderFlow_Sentinel_Architecture_Document.docx](docs/OrderFlow_Sentinel_Architecture_Document.docx) |
 | Pitch deck (5 slides, 20 min) | [docs/OrderFlow_Sentinel_Pitch.pptx](docs/OrderFlow_Sentinel_Pitch.pptx), click-by-click script: [docs/OrderFlow_Sentinel_Pitch_Script.pdf](docs/OrderFlow_Sentinel_Pitch_Script.pdf) |
+| Scenario guide (all 20, who gets what message) | [SCENARIOS.md](SCENARIOS.md) |
 | Working POC | `py run.py`, then http://localhost:3000 → *Scenarios* tab ([Running the Project](#running-the-project)) |
 | Documented code | [Project Structure](#project-structure); every module starts with a header comment; API reference at http://localhost:9000/docs while running |
 | Measured results | [evaluation/results/latest.md](evaluation/results/latest.md) |
@@ -127,7 +128,7 @@ feeding those outcomes back into the choice of action is the first Stage 3 item.
 [Dashboard (3000)]
   → Live pipeline diagram, failures, root causes, resolutions, policies, market data
 [Fault Injector (8010)]
-  → 17 injectable fault scenarios for demo
+  → 19 injectable faults, 20 business scenarios for demo
 ```
 
 ---
@@ -311,9 +312,9 @@ OrderFlowSentinel/
 │   └── storage.py            SQLite incidents + append-only audit trail
 ├── simulator/                DEMO / TEST ENVIRONMENT — the simulated order pipeline
 │   ├── services/             gateway, OMS, inventory (×2), payment, provisioning, notification
-│   ├── fault_injector.py     17 named faults (port 8010)
+│   ├── fault_injector.py     19 named faults (port 8010)
 │   ├── demo_api.py           live scenario walkthroughs, served by the fault injector
-│   ├── scenarios.py          the 18 business scenarios
+│   ├── scenarios.py          the 20 business scenarios, ranked by frequency and value
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth

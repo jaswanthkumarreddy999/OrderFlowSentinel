@@ -159,12 +159,12 @@
     "api_error | inventory | 429 | too many requests — rate limit exceeded": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796616107,
-      "cause": "The inventory service returned a 429 Too Many Requests error due to rate limiting.",
+      "_saved_at": 1796617533,
+      "cause": "Rate limit exceeded due to high traffic volume sent to the inventory service.",
       "confidence": 0.95,
-      "evidence": "Timeline shows inventory received a 429 status code at 9.12s with error message 'Too Many Requests — rate limit exceeded'.",
+      "evidence": "The inventory service responded with a 429 status code and error message 'Too Many Requests — rate limit exceeded' at 0.10s.",
       "failing_hop": "inventory",
-      "reasoning": "The inventory service is rejecting requests due to rate limits being hit, so traffic should be rerouted to an available fallback instance.",
+      "reasoning": "A 429 error indicates that the current instance or endpoint is rate-limited, so rerouting traffic to a fallback instance or applying traffic shaping is the appropriate operational response.",
       "suggested_action": "reroute"
     },
     "api_error | inventory | 503 | service unavailable — inventory db overloaded": {
@@ -225,23 +225,23 @@
     "api_error | payment | 504 | gateway timeout — payment provider unreachable": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461089,
-      "cause": "The payment provider became unreachable, resulting in a 504 Gateway Timeout error.",
+      "_saved_at": 1796617485,
+      "cause": "The payment provider returned a 504 Gateway Timeout, making the external service unreachable.",
       "confidence": 0.95,
-      "evidence": "The payment stage started at 0.56s and immediately returned a 504 api_error at 0.64s stating the payment provider was unreachable.",
+      "evidence": "The timeline shows a payment stage start at 0.12s followed immediately by a 504 api_error at 0.16s with the message 'Gateway Timeout — payment provider unreachable'.",
       "failing_hop": "payment",
-      "reasoning": "A 504 gateway timeout is a transient error. Retrying is safe as payment calls are idempotent and will either succeed or replay the original transaction result.",
+      "reasoning": "A 504 gateway timeout is a transient error. Since retries carry idempotency keys, it is safe to retry the payment service without risk of double-charging.",
       "suggested_action": "retry"
     },
     "api_error | payment | 504 | gateway timeout — payment response lost after charge": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461240,
-      "cause": "The payment service experienced a gateway timeout (504) after initiating the charge.",
+      "_saved_at": 1796617520,
+      "cause": "Gateway timeout occurred in the payment service after the charge was initiated.",
       "confidence": 0.95,
-      "evidence": "Timeline shows payment service received the request at 0.31s and returned a 504 error at 0.36s with the message 'Gateway Timeout — payment response lost after charge'.",
+      "evidence": "The payment service returned a 504 status with the message 'Gateway Timeout — payment response lost after charge' shortly after the payment stage started.",
       "failing_hop": "payment",
-      "reasoning": "Since retries carry idempotency keys and the payment service safely replays previous successful results without double-charging, a retry is the correct action to recover from a transient timeout.",
+      "reasoning": "A 504 timeout on the payment service with a potential charge can be safely retried because payment requests carry idempotency keys, allowing the payment gateway to replay the result without double-charging.",
       "suggested_action": "retry"
     },
     "api_error | provisioning | 504 | gateway timeout — provisioning gateway unreachable": {
@@ -291,12 +291,12 @@
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796616639,
+      "_saved_at": 1796617425,
       "cause": "Product PROD_002 is out of stock at the primary Mumbai warehouse.",
       "confidence": 0.95,
-      "evidence": "Inventory service rejected the order at 0.11s stating PROD_002 requested 1, available 0.",
+      "evidence": "Inventory service rejected the order at 0.12s with the explicit message: Out of stock at the Mumbai warehouse: PROD_002 requested 1, available 0.",
       "failing_hop": "inventory",
-      "reasoning": "Since the item is unavailable at the designated warehouse, the order should be rerouted to check stock and reserve from an alternate warehouse.",
+      "reasoning": "Since the item is unavailable at the designated warehouse, checking alternate warehouse locations is the correct next step before cancelling the order.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
