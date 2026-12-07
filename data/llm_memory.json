@@ -28,6 +28,20 @@
       "street": "12 MG Road",
       "town": "Mumbai"
     },
+    "123 main st, mumbai 400001": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796616223,
+      "confidence": 1.0,
+      "district": "Mumbai",
+      "is_address": true,
+      "locality": "",
+      "notes": "Clear and complete address",
+      "pincode_in_text": "400001",
+      "state": "Maharashtra",
+      "street": "123 Main St",
+      "town": "Mumbai"
+    },
     "123 main st, nellore, 400001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
@@ -101,12 +115,12 @@
     "9 temple road, tirupati, 110001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796279357,
+      "_saved_at": 1796615960,
       "confidence": 0.9,
       "district": "Chittoor",
       "is_address": true,
       "locality": "",
-      "notes": "Pincode belongs to Delhi but address specifies Tirupati",
+      "notes": "Pincode appears mismatched with Tirupati (110001 is Delhi), but address details are clear.",
       "pincode_in_text": "110001",
       "state": "Andhra Pradesh",
       "street": "9 Temple Road",
@@ -115,12 +129,12 @@
     "bad-address-no-postcode": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796460467,
+      "_saved_at": 1796462780,
       "confidence": 0.0,
       "district": "",
       "is_address": false,
       "locality": "",
-      "notes": "The input is not a usable address as it contains no identifiable town, district, or address components.",
+      "notes": "No identifiable town or district present",
       "pincode_in_text": "",
       "state": "",
       "street": "",
@@ -131,12 +145,12 @@
     "api_error | inventory | 429 | too many requests — rate limit exceeded": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796460322,
-      "cause": "Rate limit exceeded at the inventory service due to too many requests.",
-      "confidence": 1.0,
-      "evidence": "The inventory service returned an api_error with status=429 and error 'Too Many Requests — rate limit exceeded' at 0.46s.",
+      "_saved_at": 1796616107,
+      "cause": "The inventory service returned a 429 Too Many Requests error due to rate limiting.",
+      "confidence": 0.95,
+      "evidence": "Timeline shows inventory received a 429 status code at 9.12s with error message 'Too Many Requests — rate limit exceeded'.",
       "failing_hop": "inventory",
-      "reasoning": "The 429 status code explicitly indicates a rate limit violation, which can be safely resolved by rerouting traffic to a fallback instance.",
+      "reasoning": "The inventory service is rejecting requests due to rate limits being hit, so traffic should be rerouted to an available fallback instance.",
       "suggested_action": "reroute"
     },
     "api_error | inventory | 503 | service unavailable — inventory db overloaded": {
@@ -186,12 +200,12 @@
     "api_error | payment | 500 | internal server error — payment processor crash": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461100,
-      "cause": "The payment processor experienced an internal server error crash during the payment stage.",
+      "_saved_at": 1796616109,
+      "cause": "The payment processor crashed, resulting in an internal server error (HTTP 500).",
       "confidence": 0.95,
-      "evidence": "Timeline shows a payment api_error with status 500 and message 'Internal Server Error — payment processor crash' at 0.78s.",
+      "evidence": "At 11.31s, the payment service recorded an api_error with status=500 and message 'Internal Server Error — payment processor crash'.",
       "failing_hop": "payment",
-      "reasoning": "A 500 internal server error on the payment service is a transient failure, and retrying is safe because idempotency keys ensure charges are not duplicated.",
+      "reasoning": "A 500 error from the payment service is a transient failure, and retries are safe because payment requests use idempotency keys to prevent double-charging.",
       "suggested_action": "retry"
     },
     "api_error | payment | 504 | gateway timeout — payment provider unreachable": {
@@ -230,12 +244,12 @@
     "delay | oms | None | sla breach: oms still processing after #s (limit #s) — detected while in flight": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461301,
-      "cause": "The oms service is experiencing a processing delay, exceeding its 5-second SLA by taking over 5.1 seconds.",
+      "_saved_at": 1796616103,
+      "cause": "Processing stage exceeded the agreed SLA duration limit of 5 seconds.",
       "confidence": 0.9,
-      "evidence": "The timeline shows order_received at 0.06s in oms, and a detected SLA breach at 5.1s while still in flight.",
+      "evidence": "Timeline shows order received at 0.03s and delay detected at 5.1s while still processing.",
       "failing_hop": "oms",
-      "reasoning": "The order is running past its SLA in the oms stage without a hard failure, so expediting alerts operations and tracks the slow order.",
+      "reasoning": "The order is running past its processing SLA in the OMS stage, so it needs to be expedited while notifying stakeholders.",
       "suggested_action": "expedite"
     },
     "delay | payment | None | sla breach: payment still processing after #s (limit #s) — detected while in flight": {
@@ -263,12 +277,12 @@
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796460907,
-      "cause": "The requested product PROD_001 is out of stock at the primary Mumbai warehouse.",
+      "_saved_at": 1796615987,
+      "cause": "Product PROD_002 is out of stock at the designated Mumbai warehouse.",
       "confidence": 0.95,
-      "evidence": "The inventory service explicitly rejected the order stating available stock is 0 for PROD_001 at the Mumbai warehouse.",
+      "evidence": "The inventory service explicitly rejected the order with the message 'Out of stock at the Mumbai warehouse: PROD_002 requested 1, available 0'.",
       "failing_hop": "inventory",
-      "reasoning": "Since the item is unavailable at the designated warehouse, attempting to reserve it from an alternate warehouse is the correct operational procedure.",
+      "reasoning": "Since the item is unavailable at the primary warehouse, checking and reserving stock at an alternative warehouse will allow the order to proceed without cancellation.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
@@ -285,34 +299,34 @@
     "rejection | payment | None | credit limit exceeded: order total # limit #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796460485,
-      "cause": "Credit limit exceeded: order total $599.99 exceeds the customer limit of $100.00.",
-      "confidence": 1.0,
-      "evidence": "Payment service rejected the order at 0.42s with the message 'Credit limit exceeded: order total $599.99, limit $100.00'.",
+      "_saved_at": 1796615745,
+      "cause": "Customer's credit limit of $100.00 was exceeded by the order total of $149.99.",
+      "confidence": 0.95,
+      "evidence": "Payment service rejected the order with the message 'Credit limit exceeded: order total $149.99, limit $100.00'.",
       "failing_hop": "payment",
-      "reasoning": "The payment was declined because the order total exceeds the customer's credit limit. Sentinel should approve a small overage itself, inform Finance, and proceed with the order.",
+      "reasoning": "The order amount exceeds the approved credit limit, so Sentinel should approve a small overage itself, inform Finance, and proceed with the order.",
       "suggested_action": "credit_review"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461159,
-      "cause": "Address validation failed because the shipping address format was unrecognised by the provisioning system.",
+      "_saved_at": 1796616222,
+      "cause": "The shipping address format was not recognised by the provisioning service.",
       "confidence": 0.95,
-      "evidence": "Provisioning service rejected the order at 0.82s with the message Address validation failed: '7 Brigade Road, Bangalore 560001' — unrecognised format.",
+      "evidence": "Provisioning service rejected the order with message Address validation failed: '123 Main St, Mumbai 400001' — unrecognised format.",
       "failing_hop": "provisioning",
-      "reasoning": "The error explicitly points to a malformed or unrecognised address format during provisioning, which can be fixed by correcting the address data and resubmitting the order.",
+      "reasoning": "The address needs to be corrected to match a known format before resubmitting the order for provisioning.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecoverable format# expected: street# city# pincode": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796461170,
-      "cause": "The shipping address format is invalid and missing the required postcode, causing provisioning rejection.",
+      "_saved_at": 1796462777,
+      "cause": "The shipping address is malformed and lacks a postcode, causing validation to fail.",
       "confidence": 0.99,
-      "evidence": "Provisioning service recorded order_rejected with message 'Address validation failed: 'bad-address-no-postcode' — unrecoverable format'.",
+      "evidence": "At 0.18s, provisioning rejected the order with the message 'Address validation failed: 'bad-address-no-postcode' — unrecoverable format.'",
       "failing_hop": "provisioning",
-      "reasoning": "The address lacks a valid pincode and format, which must be corrected before resubmitting the order.",
+      "reasoning": "The address data is missing necessary formatting like a postcode. Correcting the address will allow the provisioning service to process the order successfully.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to bangalore gpo# but address mentions '…'# address: '…'": {
@@ -357,6 +371,17 @@
       "evidence": "The timeline shows an order_rejected event from the provisioning service with the message detailing a pincode mismatch between New Delhi GPO and Tirupati.",
       "failing_hop": "provisioning",
       "reasoning": "The error is caused by fixable incorrect data in the order address. Correcting the pincode or city and resubmitting will allow the provisioning phase to succeed.",
+      "suggested_action": "enrich_resubmit"
+    },
+    "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to rail bhawan# but address mentions '…'# address: '…'": {
+      "_model": "gemini-3.5-flash-lite",
+      "_provider": "gemini",
+      "_saved_at": 1796615959,
+      "cause": "The shipping address contains a pincode that does not match the city specified in the address string.",
+      "confidence": 1.0,
+      "evidence": "Provisioning service rejected the order with message: Address validation failed: Pincode mismatch: '110001' belongs to rail bhawan, but address mentions 'tirupati'.",
+      "failing_hop": "provisioning",
+      "reasoning": "The address data is malformed due to a mismatch between the pincode and the city. Correcting the address will allow the order to be resubmitted and processed successfully.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to sansad marg# but address mentions '…'# address: '…'": {
