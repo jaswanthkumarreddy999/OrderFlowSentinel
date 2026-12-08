@@ -302,12 +302,12 @@
     "rejection | inventory | None | out of stock at the mumbai warehouse: prod_# requested # available #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796617425,
+      "_saved_at": 1796707527,
       "cause": "Product PROD_002 is out of stock at the primary Mumbai warehouse.",
       "confidence": 0.95,
-      "evidence": "Inventory service rejected the order at 0.12s with the explicit message: Out of stock at the Mumbai warehouse: PROD_002 requested 1, available 0.",
+      "evidence": "Timeline shows inventory stage rejected the order with reason 'Out of stock at the Mumbai warehouse: PROD_002 requested 1, available 0'.",
       "failing_hop": "inventory",
-      "reasoning": "Since the item is unavailable at the designated warehouse, checking alternate warehouse locations is the correct next step before cancelling the order.",
+      "reasoning": "Since the item is unavailable at the designated warehouse but nothing has been charged yet, we should check and reserve stock at an alternate warehouse location.",
       "suggested_action": "alternate_source"
     },
     "rejection | oms | None | duplicate order detected": {
@@ -324,12 +324,12 @@
     "rejection | payment | None | credit limit exceeded: order total # limit #": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796615745,
-      "cause": "Customer's credit limit of $100.00 was exceeded by the order total of $149.99.",
+      "_saved_at": 1796707740,
+      "cause": "The payment was declined because the order total of $149.99 exceeds the customer's approved credit limit of $100.00.",
       "confidence": 0.95,
-      "evidence": "Payment service rejected the order with the message 'Credit limit exceeded: order total $149.99, limit $100.00'.",
+      "evidence": "The payment service logged an order_rejected event with the message 'Credit limit exceeded: order total $149.99, limit $100.00'.",
       "failing_hop": "payment",
-      "reasoning": "The order amount exceeds the approved credit limit, so Sentinel should approve a small overage itself, inform Finance, and proceed with the order.",
+      "reasoning": "Since the order total is moderately over the limit, Sentinel can approve the small overage, notify Finance, and allow the order pipeline to proceed.",
       "suggested_action": "credit_review"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {

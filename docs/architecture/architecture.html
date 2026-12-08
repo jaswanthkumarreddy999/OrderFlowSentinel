@@ -253,30 +253,30 @@
 <p class="fig"><img src="images/fig_use_cases.png" width="600"></p>
 <p class="cap">Figure 5. Use case view: who does what. Green use cases run with no person involved.</p>
 <h3>Business scenarios</h3>
-<p>Sentinel is shown on 21 problems, one for every fault the simulator can inject: 20 that real retail and telecom customers meet, plus one error nobody planned for. Each runs live from the dashboard's Scenarios tab (Screenshot 3), which can list them in demo order, by how common the problem is, or by business value. SCENARIOS.md explains each one in detail, including the exact message every person receives.</p>
+<p>Sentinel is shown on 21 problems, named as an operations team would name them, one for every fault the simulator can inject: 20 that real retail and telecom customers meet, plus one error nobody planned for. Each runs live from the dashboard's Scenarios tab (Screenshot 3), which can list them in demo order, by how common the problem is, or by business value. SCENARIOS.md explains each one in detail, including the exact message every person receives.</p>
 <table class="grid">
 <tr><th>#</th><th>Business problem</th><th>Fails at</th><th>Sentinel's response</th><th>Who resolves</th></tr>
-<tr><td>1</td><td>Wrong pincode on the delivery address</td><td>Provisioning</td><td>Corrects it with India Post, resubmits once, tells the customer the new pincode</td><td>Sentinel</td></tr>
-<tr><td>2</td><td>Item sold out at the nearest warehouse</td><td>Inventory</td><td>Reserves it at another warehouse</td><td>Sentinel</td></tr>
-<tr><td>3</td><td>No engineer free for the installation slot</td><td>Provisioning</td><td>Rebooks the earliest slot within 48 h, tells the customer the new slot, informs field operations</td><td>Sentinel</td></tr>
-<tr><td>4</td><td>Payment gateway times out</td><td>Payment</td><td>Retries with the same idempotency key</td><td>Sentinel</td></tr>
-<tr><td>5</td><td>Charged, but the app shows an error</td><td>Payment</td><td>Retry replays the first charge: no double charge</td><td>Sentinel</td></tr>
-<tr><td>6</td><td>Flash-sale traffic overloads stock checks</td><td>Inventory</td><td>Throttles, reroutes to the spare instance</td><td>Sentinel</td></tr>
-<tr><td>7</td><td>Order placed, but no confirmation message</td><td>Notification</td><td>Resends the confirmation</td><td>Sentinel</td></tr>
-<tr><td>8</td><td>Payment declined: over the credit limit</td><td>Payment</td><td>Up to 10% over: approves and informs Finance. Further over: asks Finance YES/NO, tells the customer the payment is being confirmed</td><td>Sentinel, or Finance's YES</td></tr>
-<tr><td>9</td><td>Customer submitted the order twice</td><td>Order management</td><td>Keeps the first order, closes the copy, tells the customer and the order desk</td><td>Sentinel</td></tr>
-<tr><td>10</td><td>Activation stuck past its SLA</td><td>Provisioning</td><td>Warns early, updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
-<tr><td>11</td><td>Payment processor crashes mid-checkout</td><td>Payment</td><td>Retries with back-off and the same key</td><td>Sentinel</td></tr>
-<tr><td>12</td><td>Stock system briefly unavailable</td><td>Inventory</td><td>Waits, then retries</td><td>Sentinel</td></tr>
-<tr><td>13</td><td>Activation gateway doesn't respond</td><td>Provisioning</td><td>Retries the activation</td><td>Sentinel</td></tr>
-<tr><td>14</td><td>Order system errors on submit</td><td>Order management</td><td>Resubmits with the same order id</td><td>Sentinel</td></tr>
-<tr><td>15</td><td>Login between systems has expired</td><td>Payment</td><td>Fetches a fresh token, retries</td><td>Sentinel</td></tr>
-<tr><td>16</td><td>Courier system rejects the address format</td><td>Provisioning</td><td>Normalises the address, resubmits once</td><td>Sentinel</td></tr>
-<tr><td>17</td><td>Order system slow to accept orders</td><td>Order management</td><td>Updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
-<tr><td>18</td><td>Payment takes too long to confirm</td><td>Payment</td><td>Updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
-<tr><td>19</td><td>Courier can't collect it on the promised date</td><td>Provisioning</td><td>Books the next courier pickup within 3 days, tells the customer the new date, informs field operations</td><td>Sentinel</td></tr>
-<tr><td>20</td><td>No courier can deliver it this week</td><td>Provisioning</td><td>Tries to rebook first; then refunds, releases the stock, cancels, tells the customer; asks Finance first above the refund limit</td><td>Sentinel, or Finance's YES</td></tr>
-<tr><td>21</td><td>A brand-new error nobody planned for (payment answers HTTP 422 after an overnight API change)</td><td>Payment</td><td>Detects it, the AI explains it; no rule or policy covers it, so it never guesses: asks the on-call engineer YES/NO, and tells the customer if the order has to wait</td><td>On-call engineer's YES</td></tr>
+<tr><td>1</td><td>Invalid delivery pincode (address exception)</td><td>Provisioning</td><td>Corrects it with India Post, resubmits once, tells the customer the new pincode</td><td>Sentinel</td></tr>
+<tr><td>2</td><td>Stock-out at the primary fulfilment centre</td><td>Inventory</td><td>Reserves it at another warehouse</td><td>Sentinel</td></tr>
+<tr><td>3</td><td>Field-service capacity shortfall</td><td>Provisioning</td><td>Rebooks the earliest slot within 48 h, tells the customer the new slot, informs field operations</td><td>Sentinel</td></tr>
+<tr><td>4</td><td>Payment gateway timeout (HTTP 504)</td><td>Payment</td><td>Retries with the same idempotency key</td><td>Sentinel</td></tr>
+<tr><td>5</td><td>Orphaned payment: captured, confirmation lost</td><td>Payment</td><td>Retry replays the first charge: no double charge</td><td>Sentinel</td></tr>
+<tr><td>6</td><td>Peak-load throttling during a flash sale</td><td>Inventory</td><td>Throttles, reroutes to the spare instance</td><td>Sentinel</td></tr>
+<tr><td>7</td><td>Order confirmation delivery failure</td><td>Notification</td><td>Resends the confirmation</td><td>Sentinel</td></tr>
+<tr><td>8</td><td>Credit limit breach on a B2B order</td><td>Payment</td><td>Up to 10% over: approves and informs Finance. Further over: asks Finance YES/NO, tells the customer the payment is being confirmed</td><td>Sentinel, or Finance's YES</td></tr>
+<tr><td>9</td><td>Duplicate order submission</td><td>Order management</td><td>Keeps the first order, closes the copy, tells the customer and the order desk</td><td>Sentinel</td></tr>
+<tr><td>10</td><td>Stalled activation: provisioning SLA breach</td><td>Provisioning</td><td>Warns early, updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
+<tr><td>11</td><td>Payment processor failure (HTTP 500)</td><td>Payment</td><td>Retries with back-off and the same key</td><td>Sentinel</td></tr>
+<tr><td>12</td><td>Inventory service downtime (HTTP 503)</td><td>Inventory</td><td>Waits, then retries</td><td>Sentinel</td></tr>
+<tr><td>13</td><td>Service activation timeout (HTTP 504)</td><td>Provisioning</td><td>Retries the activation</td><td>Sentinel</td></tr>
+<tr><td>14</td><td>Order capture failure in the OMS (HTTP 500)</td><td>Order management</td><td>Resubmits with the same order id</td><td>Sentinel</td></tr>
+<tr><td>15</td><td>Expired service-to-service credentials</td><td>Payment</td><td>Fetches a fresh token, retries</td><td>Sentinel</td></tr>
+<tr><td>16</td><td>Address format exception at the courier</td><td>Provisioning</td><td>Normalises the address, resubmits once</td><td>Sentinel</td></tr>
+<tr><td>17</td><td>Order intake latency: OMS SLA breach</td><td>Order management</td><td>Updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
+<tr><td>18</td><td>Payment latency breaching the SLA</td><td>Payment</td><td>Updates the customer, informs the ops lead, sees it through</td><td>Sentinel</td></tr>
+<tr><td>19</td><td>Missed courier pickup: delivery SLA at risk</td><td>Provisioning</td><td>Books the next courier pickup within 3 days, tells the customer the new date, informs field operations</td><td>Sentinel</td></tr>
+<tr><td>20</td><td>Undeliverable order: refund and cancellation</td><td>Provisioning</td><td>Tries to rebook first; then refunds, releases the stock, cancels, tells the customer; asks Finance first above the refund limit</td><td>Sentinel, or Finance's YES</td></tr>
+<tr><td>21</td><td>Unclassified exception: an error nobody planned for (payment answers HTTP 422 after an overnight API change)</td><td>Payment</td><td>Detects it, the AI explains it; no rule or policy covers it, so it never guesses: asks the on-call engineer YES/NO, and tells the customer if the order has to wait</td><td>On-call engineer's YES</td></tr>
 </table>
 <p class="fig"><img src="images/dash_scenarios.png" width="620"></p>
 <p class="cap">Screenshot 3. The Scenarios tab, sorted by highest business value, with scenario 21 (an error nobody planned for) open. Each problem shows how common it is, its business value and whether Sentinel fixes it, fixes it then informs, or asks for approval; it explains what the customer sees, why it happens, life without and with Sentinel, and runs live with one click.</p>

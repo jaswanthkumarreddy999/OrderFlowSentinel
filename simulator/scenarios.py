@@ -577,3 +577,59 @@ RANKING = {
 for _s in SCENARIOS:
     (_s["freq_rank"], _s["frequency"], _s["value_rank"],
      _s["value"], _s["value_why"]) = RANKING[_s["id"]]
+
+
+# ── Business names ────────────────────────────────────────────────────────
+# What an operations or business team would call each problem, a short form
+# for the pitch deck (slide 2), and Sentinel's response as an action. The
+# everyday title above is kept as `plain_title` for readers new to the domain.
+#
+# id: (business title, short name, Sentinel's response)
+BUSINESS = {
+    "charged_no_confirmation":    ("Orphaned payment: captured, confirmation lost",
+                                   "Orphaned payment capture", "Replaying the original capture"),
+    "payment_timeout":            ("Payment gateway timeout (HTTP 504)",
+                                   "Payment gateway timeout", "Retrying with an idempotency key"),
+    "flash_sale":                 ("Peak-load throttling during a flash sale",
+                                   "Peak-load throttling", "Throttling, failing over to standby"),
+    "expired_service_login":      ("Expired service-to-service credentials",
+                                   "Expired API credentials", "Refreshing the token, retrying"),
+    "unplanned_error":            ("Unclassified exception: an error nobody planned for",
+                                   "Unclassified exception", "Escalating to on-call for YES/NO"),
+    "out_of_stock":               ("Stock-out at the primary fulfilment centre",
+                                   "Warehouse stock-out", "Re-sourcing from another warehouse"),
+    "payment_crash":              ("Payment processor failure (HTTP 500)",
+                                   "Payment processor failure", "Retrying with back-off"),
+    "wrong_address":              ("Invalid delivery pincode (address exception)",
+                                   "Invalid delivery pincode", "Correcting it, notifying the customer"),
+    "duplicate_order":            ("Duplicate order submission",
+                                   "Duplicate order submission", "Deduplicating, notifying the customer"),
+    "shipping_unavailable":       ("Missed courier pickup: delivery SLA at risk",
+                                   "Missed courier pickup", "Rebooking pickup, notifying customer"),
+    "order_system_error":         ("Order capture failure in the OMS (HTTP 500)",
+                                   "Order capture failure", "Resubmitting with the same order ID"),
+    "stock_system_down":          ("Inventory service downtime (HTTP 503)",
+                                   "Inventory service downtime", "Retrying after back-off"),
+    "credit_limit":               ("Credit limit breach on a B2B order",
+                                   "Credit limit breach", "Auto-approving ≤10%; else Finance"),
+    "no_engineer":                ("Field-service capacity shortfall",
+                                   "Field-service shortfall", "Rescheduling install, notifying"),
+    "shipping_impossible":        ("Undeliverable order: refund and cancellation",
+                                   "Undeliverable order", "Refunding, releasing stock, cancelling"),
+    "address_format_rejected":    ("Address format exception at the courier",
+                                   "Address format exception", "Normalising the address, resubmitting"),
+    "confirmation_missing":       ("Order confirmation delivery failure",
+                                   "Confirmation not delivered", "Re-sending the confirmation"),
+    "activation_gateway_timeout": ("Service activation timeout (HTTP 504)",
+                                   "Service activation timeout", "Retrying the activation"),
+    "payment_slow":               ("Payment latency breaching the SLA",
+                                   "Payment latency", "Updating customer, alerting ops"),
+    "activation_stuck":           ("Stalled activation: provisioning SLA breach",
+                                   "Stalled activation", "Updating customer, alerting ops"),
+    "order_intake_slow":          ("Order intake latency: OMS SLA breach",
+                                   "Order intake latency", "Updating customer, alerting ops"),
+}
+
+for _s in SCENARIOS:
+    _s["plain_title"] = _s["title"]
+    _s["title"], _s["short"], _s["response"] = BUSINESS[_s["id"]]

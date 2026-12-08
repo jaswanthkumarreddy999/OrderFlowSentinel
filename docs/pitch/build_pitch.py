@@ -6,6 +6,7 @@
 # One function per slide; shared colours and helpers at the top, so the look
 # stays consistent as slides are added.
 
+import sys
 from pathlib import Path
 
 from pptx import Presentation
@@ -323,30 +324,14 @@ STEPS = [
                "Only very risky cases wait for a person's YES."),
 ]
 
-# (problem, Sentinel's response, fixed automatically?) in the Scenarios tab's order
-PROBLEMS = [  # (problem, Sentinel's response, level: auto | inform | ask)
-    ("Wrong pincode on the address", "Fixes it, tells the customer", "auto"),
-    ("Item sold out at the warehouse", "Other warehouse; warehouse told", "inform"),
-    ("No engineer for install slot", "New slot; customer, field ops told", "inform"),
-    ("Payment gateway times out", "Retries with the same key", "auto"),
-    ("Charged, but app shows an error", "Retry replays the first charge", "auto"),
-    ("Flash-sale traffic overload", "Throttles, reroutes to standby", "auto"),
-    ("Confirmation message missing", "Resends the confirmation", "auto"),
-    ("Over the credit limit", "Small: approves. Large: asks Finance", "ask"),
-    ("Order submitted twice", "Keeps the first, tells the customer", "inform"),
-    ("Activation stuck past its SLA", "Updates customer, informs ops lead", "inform"),
-    ("Payment processor crashes", "Retries safely with back-off", "auto"),
-    ("Stock system briefly down", "Waits, then retries", "auto"),
-    ("Activation gateway timeout", "Retries the activation", "auto"),
-    ("Order system errors on submit", "Resubmits with the same order id", "auto"),
-    ("Login between systems expired", "Gets a fresh token, retries", "auto"),
-    ("Courier rejects address format", "Normalises the address, resubmits", "auto"),
-    ("Order intake too slow", "Updates customer, informs ops lead", "inform"),
-    ("Payment too slow to confirm", "Updates customer, informs ops lead", "inform"),
-    ("Courier misses the promised date", "Books the next pickup, tells customer", "inform"),
-    ("No courier at all this week", "Refunds, releases, cancels, tells", "inform"),
-    ("A brand-new, unplanned error", "No rule for it: asks on-call YES/NO", "ask"),
-]
+# The scenarios, in business-value order, with their business names: read from the
+# dashboard's own catalogue (simulator/scenarios.py) so the slide never drifts from it.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from simulator.scenarios import SCENARIOS  # noqa: E402
+
+OUTCOME_LEVEL = {"auto": "auto", "inform": "inform", "approve": "ask"}
+PROBLEMS = [(sc["short"], sc["response"], OUTCOME_LEVEL[sc["outcome"]])  # (name, response, level)
+            for sc in sorted(SCENARIOS, key=lambda x: x["value_rank"])]
 LEVEL_COLOUR = {"auto": EMERALD, "inform": SKY, "ask": AMBER}
 
 
@@ -395,7 +380,7 @@ def slide_how(prs):
     # ── right: the problems, 2 columns (an odd last one spans both) ──
     rx, rw, gx = 6.85, 5.8, 0.12
     cw = (rw - gx) / 2
-    sub_r = text(s, rx, 1.72, 2.6, 0.3, f"{len(PROBLEMS)} REAL PROBLEMS", size=12, color=MUTED,
+    sub_r = text(s, rx, 1.72, 2.6, 0.3, "BY BUSINESS VALUE", size=12, color=MUTED,
                  bold=True, spacing=300, name="Problems label")
     count = {lv: sum(1 for *_, x in PROBLEMS if x == lv) for lv in LEVEL_COLOUR}
     legend = text(s, rx + 2.3, 1.72, rw - 2.3, 0.3,
@@ -465,12 +450,13 @@ def slide_how(prs):
         "Recover: Sentinel retries; the payment goes through.\n"
         "Verify: the order reaches shipping and notification, and every step is in the "
         "audit trail. About three seconds in total.\n\n"
-        "The same loop handles 20 real problems from retail and telecom, plus one error nobody "
-        "planned for. Green ones "
+        "The same loop handles 21 scenarios, ranked by business value: number 1 puts the most "
+        "money or customer trust at risk. Green ones "
         "Sentinel simply fixes. Blue ones it fixes and then tells the person responsible, "
         "like a good operator would. Amber are the only cases it stops for: a large credit "
-        "overage, where Finance gets one clear YES/NO question with a recommendation; and number "
-        "21, an error nobody planned for. Sentinel still catches it, the AI explains it, but with "
+        "overage (a credit limit breach), where Finance gets one clear YES/NO question with a "
+        "recommendation; and number 5, an unclassified exception: an error nobody planned for. "
+        "Sentinel still catches it, the AI explains it, but with "
         "no rule and no policy it never guesses: the on-call engineer gets one YES/NO question.")
 
 

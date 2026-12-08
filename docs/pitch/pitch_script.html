@@ -166,21 +166,25 @@ warehouse or rebooks an installation, always through the services' own APIs. The
 <tr><td class="n">7</td><td class="see"><span class="grn">5 · Verify</span></td>
 <td class="say">Verify. Sentinel confirms the order completed, tells the customer and the owner, and
 records every decision. The customer never has to chase anything.</td></tr>
-<tr><td class="n">8</td><td class="see">21 problems · legend</td>
-<td class="say">That same loop handles 20 real problems from retail and telecom, plus one nobody planned
-for. Green: Sentinel fixes it. Blue: it fixes it and informs the owner. Amber, just two: it asks a person
-YES/NO.</td></tr>
-<tr><td class="n">9–29</td><td class="see">One card per click</td>
-<td class="say">One sentence per card: the problem, then what Sentinel does. For example:<br>
-“Wrong pincode: Sentinel fixes it using India Post, resubmits, and tells the customer the new pincode in case it guessed wrong.”<br>
-“No engineer for the slot: it books the next free slot and sends the customer the new time.”<br>
-“Item sold out: it reserves the laptop at another warehouse.”<br>
-“Over the credit limit: a small overage it approves itself; a large one, Finance gets one YES/NO question.”<br>
-“Order submitted twice: it keeps the first, closes the copy, and tells the customer.”<br>
-“Courier misses the date: it books the next pickup and tells the customer; no refund, no lost sale.”<br>
-“And number 21, an error nobody planned for: the payment provider changed its API overnight. Sentinel still
-catches it in under a second and the AI explains it, but there is no rule and no policy for it, so it never
-guesses: the on-call engineer gets one YES/NO question.”
+<tr><td class="n">8</td><td class="see">By business value · legend</td>
+<td class="say">That same loop handles 21 scenarios, ranked by business value: number 1 puts the most money
+or customer trust at risk. Green: Sentinel fixes it. Blue: it fixes it and informs the owner. Amber, just
+two: it asks a person YES/NO.</td></tr>
+<tr><td class="n">9–29</td><td class="see">One card per click, most valuable first</td>
+<td class="say">One sentence per card: the business problem, then what Sentinel does. For example:<br>
+“1, orphaned payment capture: the card was charged but the confirmation was lost. Sentinel replays the
+original capture, so the customer is charged exactly once.”<br>
+“2, payment gateway timeout: it retries with the same idempotency key.”<br>
+“3, peak-load throttling in a flash sale: it throttles and fails over to the standby stock service.”<br>
+“5, unclassified exception, an error nobody planned for: the payment provider changed its API overnight.
+Sentinel still catches it in under a second and the AI explains it, but there is no rule and no policy for
+it, so it never guesses: the on-call engineer gets one YES/NO question.”<br>
+“6, warehouse stock-out: it re-sources the item from another warehouse.”<br>
+“8, invalid delivery pincode: it corrects it with India Post, resubmits, and notifies the customer in case
+it guessed wrong.”<br>
+“10, missed courier pickup: it rebooks the next pickup and notifies the customer; no refund, no lost sale.”<br>
+“13, credit limit breach: up to 10% over it approves itself; beyond that, Finance gets one YES/NO question.”<br>
+“14, field-service shortfall: it reschedules the installation and sends the customer the new slot.”
 <span class="tip">About 10 seconds a card. If time is short, read only the bold problem and click on.</span></td></tr>
 </table>
 </section>
@@ -320,7 +324,7 @@ our rule engine on 100% of its diagnoses in our latest test run.</td></tr>
 <tr><td>What about an error that is not one of your scenarios?</td><td>Sentinel does not look for named faults:
 any error code, any rejection and any stuck stage is caught. The AI explains it. If no rule and no policy
 covers it, the default is to ask the owner YES/NO, never to guess, and a request the service refused (HTTP
-4xx) is never retried. We show this live as scenario 21. The limit: a service that reports success but
+4xx) is never retried. We show this live as dashboard scenario 21, the unclassified exception. The limit: a service that reports success but
 did the wrong thing is not caught.</td></tr>
 <tr><td>Isn't the data fake?</td><td>The services are simulated, as the use case requires (no real
 customer or payment data). The failures, the events, the recovery and the scoring are real: each
@@ -329,8 +333,8 @@ service keeps its own log of what really failed, and Sentinel is scored against 
 order. The payment service recognises a repeat and replays the first result instead of charging
 again: 0 double charges in 118 charged orders.</td></tr>
 <tr><td>Is the refund flow on slide 3 working?</td><td>Yes, end to end: refund, stock release, cancel and the
-customer message all run today, and we can show it live (scenario 20). And it is the last resort: if a
-courier can collect within 3 days, Sentinel rebooks the delivery instead (scenario 19). Above the refund limit it waits
+customer message all run today, and we can show it live (dashboard scenario 20, undeliverable order). And it is the last resort: if a
+courier can collect within 3 days, Sentinel rebooks the delivery instead (scenario 19, missed courier pickup). Above the refund limit it waits
 for Finance's YES.</td></tr>
 <tr><td>How much does Sentinel decide alone?</td><td>Routine fixes it simply does. Fixes that touch stock,
 appointments or small amounts of money it does and then informs the owner. Only very risky ones
