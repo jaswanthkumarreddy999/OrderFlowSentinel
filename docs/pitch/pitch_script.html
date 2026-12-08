@@ -167,24 +167,26 @@ warehouse or rebooks an installation, always through the services' own APIs. The
 <td class="say">Verify. Sentinel confirms the order completed, tells the customer and the owner, and
 records every decision. The customer never has to chase anything.</td></tr>
 <tr><td class="n">8</td><td class="see">By business value · legend</td>
-<td class="say">That same loop handles 21 scenarios, ranked by business value: number 1 puts the most money
-or customer trust at risk. Green: Sentinel fixes it. Blue: it fixes it and informs the owner. Amber, just
+<td class="say">That same loop handles 21 scenarios, ranked by business value and grouped in four tiers:
+Critical at the top, then High, Medium and Low. Number 1 puts the most money or customer trust at risk. Green: Sentinel fixes it. Blue: it fixes it and informs the owner. Amber, just
 two: it asks a person YES/NO.</td></tr>
-<tr><td class="n">9–29</td><td class="see">One card per click, most valuable first</td>
+<tr><td class="n">9–29</td><td class="see">One card per click, most valuable first; each tier label (Critical, High, Medium, Low)
+appears with its first card</td>
 <td class="say">One sentence per card: the business problem, then what Sentinel does. For example:<br>
-“1, orphaned payment capture: the card was charged but the confirmation was lost. Sentinel replays the
+Critical tier, the five big cards at the top: “1, orphaned payment capture: the card was charged but the confirmation was lost. Sentinel replays the
 original capture, so the customer is charged exactly once.”<br>
 “2, payment gateway timeout: it retries with the same idempotency key.”<br>
 “3, peak-load throttling in a flash sale: it throttles and fails over to the standby stock service.”<br>
 “5, unclassified exception, an error nobody planned for: the payment provider changed its API overnight.
 Sentinel still catches it in under a second and the AI explains it, but there is no rule and no policy for
 it, so it never guesses: the on-call engineer gets one YES/NO question.”<br>
-“6, warehouse stock-out: it re-sources the item from another warehouse.”<br>
+High tier: “6, warehouse stock-out: it re-sources the item from another warehouse.”<br>
 “8, invalid delivery pincode: it corrects it with India Post, resubmits, and notifies the customer in case
 it guessed wrong.”<br>
 “10, missed courier pickup: it rebooks the next pickup and notifies the customer; no refund, no lost sale.”<br>
 “13, credit limit breach: up to 10% over it approves itself; beyond that, Finance gets one YES/NO question.”<br>
-“14, field-service shortfall: it reschedules the installation and sends the customer the new slot.”
+Medium tier: “14, field-service shortfall: it reschedules the installation and sends the customer the new slot.”
+Low tier, 20 and 21: slow but not failing; it updates the customer and alerts ops.
 <span class="tip">About 10 seconds a card. If time is short, read only the bold problem and click on.</span></td></tr>
 </table>
 </section>

@@ -330,7 +330,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from simulator.scenarios import SCENARIOS  # noqa: E402
 
 OUTCOME_LEVEL = {"auto": "auto", "inform": "inform", "approve": "ask"}
-PROBLEMS = [(sc["short"], sc["response"], OUTCOME_LEVEL[sc["outcome"]])  # (name, response, level)
+PROBLEMS = [(sc["short"], sc["response"], OUTCOME_LEVEL[sc["outcome"]], sc["value"])
+            # (name, response, level, value tier)
             for sc in sorted(SCENARIOS, key=lambda x: x["value_rank"])]
 LEVEL_COLOUR = {"auto": EMERALD, "inform": SKY, "ask": AMBER}
 
@@ -382,44 +383,71 @@ def slide_how(prs):
     cw = (rw - gx) / 2
     sub_r = text(s, rx, 1.72, 2.6, 0.3, "BY BUSINESS VALUE", size=12, color=MUTED,
                  bold=True, spacing=300, name="Problems label")
-    count = {lv: sum(1 for *_, x in PROBLEMS if x == lv) for lv in LEVEL_COLOUR}
+    count = {lv: sum(1 for _, _, x, _ in PROBLEMS if x == lv) for lv in LEVEL_COLOUR}
     legend = text(s, rx + 2.3, 1.72, rw - 2.3, 0.3,
                   [("●  ", {"color": EMERALD}), (f"Fixes ({count['auto']})", {}),
                    ("    ●  ", {"color": SKY}), (f"Fixes + informs ({count['inform']})", {}),
                    ("    ●  ", {"color": AMBER}), (f"Asks ({count['ask']})", {})],
                   size=11, color=SOFT, align=PP_ALIGN.RIGHT, name="Legend")
-    rows = (len(PROBLEMS) + 1) // 2
-    gy = 2.05
-    ch = 0.44 if rows <= 10 else 0.40
-    py_ = (6.95 - gy - ch) / (rows - 1)                 # last row ends at 6.95
+    # Grouped by value tier, biggest value at the top: each tier is a 2-column block
+    # (an odd last card spans both), Critical cards are taller, a label sits at the left.
+    tiers = []
+    for k, item in enumerate(PROBLEMS):
+        if not tiers or tiers[-1][0] != item[3]:
+            tiers.append((item[3], []))
+        tiers[-1][1].append(k)
     tw = cw - 0.5
-    for t, a, _ in PROBLEMS:
-        assert name_width(t, 12) <= tw and name_width(a, 10.5, "calibri.ttf") <= tw, t
-    cards = []
-    for k, (prob, act, lv) in enumerate(PROBLEMS):
-        row, col = divmod(k, 2)
-        x, y = rx + col * (cw + gx), gy + row * py_
-        col_ = LEVEL_COLOUR[lv]
-        wide = len(PROBLEMS) % 2 == 1 and k == len(PROBLEMS) - 1
-        c = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, y, rw if wide else cw, ch, fill=CARD,
-                  name=f"Problem {k + 1} card")
-        c.adjustments[0] = 0.14
-        num = text(s, x + 0.12, y, 0.32, ch, f"{k + 1:02d}", size=11, color=col_,
-                   bold=True, anchor=MSO_ANCHOR.MIDDLE, name=f"Problem {k + 1} number")
-        body = s.shapes.add_textbox(Inches(x + 0.45), Inches(y), Inches(tw), Inches(ch))
-        body.name = f"Problem {k + 1} text"
-        tf = body.text_frame
-        tf.word_wrap = True
-        no_margins(tf)
-        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        for j, (t, sz, colr, b) in enumerate(((prob, 12, WHITE, True),
-                                              (act, 10.5, MUTED, False))):
-            para = tf.paragraphs[0] if j == 0 else tf.add_paragraph()
-            run = para.add_run()
-            run.text = t
-            run.font.name, run.font.size, run.font.bold = BODY, Pt(sz), b
-            run.font.color.rgb = colr
-        cards.append((c, num, body))
+    big = {"Critical"}
+    size_of = lambda tier: (13, 11) if tier in big else (11, 9.5)      # title, response
+    for t, a, _, tier in PROBLEMS:
+        ts, rs = size_of(tier)
+        assert name_width(t, ts) <= tw and name_width(a, rs, "calibri.ttf") <= tw, t
+    row_h = {"Critical": 0.44}
+    gap_row, gap_tier, gy = 0.04, 0.12, 2.06
+    tier_colour = {"Critical": CORAL, "High": SOFT, "Medium": MUTED, "Low": MUTED}
+    cards, tier_marks, y = [], {}, gy
+    for tier, ks in tiers:
+        ch = row_h.get(tier, 0.36)
+        nrows = (len(ks) + 1) // 2
+        block_h = nrows * ch + (nrows - 1) * gap_row
+        # label: a thin bracket line plus the tier name turned on its side
+        bx = rx - 0.13
+        bar = shape(s, MSO_SHAPE.RECTANGLE, bx, y, 0.03, block_h, fill=tier_colour[tier],
+                    name=f"Tier {tier} line")
+        lab = text(s, bx - 0.04 - block_h / 2 - 0.14, y + block_h / 2 - 0.14, block_h, 0.28,
+                   tier.upper(), size=9 if block_h > 0.5 else 8, color=tier_colour[tier],
+                   bold=True, spacing=150, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE,
+                   name=f"Tier {tier} label")
+        lab.rotation = 270
+        tier_marks[ks[0]] = (bar, lab)
+        ts, rs = size_of(tier)
+        for j, k in enumerate(ks):
+            prob, act, lv, _ = PROBLEMS[k]
+            row, col = divmod(j, 2)
+            x, yy = rx + col * (cw + gx), y + row * (ch + gap_row)
+            wide = len(ks) % 2 == 1 and j == len(ks) - 1
+            c = shape(s, MSO_SHAPE.ROUNDED_RECTANGLE, x, yy, rw if wide else cw, ch,
+                      fill=CARD, line=CORAL if tier in big else None, line_w=1,
+                      name=f"Problem {k + 1} card")
+            c.adjustments[0] = 0.14
+            num = text(s, x + 0.12, yy, 0.32, ch, f"{k + 1:02d}", size=11 if tier in big else 10,
+                       color=LEVEL_COLOUR[lv], bold=True, anchor=MSO_ANCHOR.MIDDLE,
+                       name=f"Problem {k + 1} number")
+            body = s.shapes.add_textbox(Inches(x + 0.45), Inches(yy), Inches(tw), Inches(ch))
+            body.name = f"Problem {k + 1} text"
+            tf = body.text_frame
+            tf.word_wrap = True
+            no_margins(tf)
+            tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+            for i, (t, sz, colr, b) in enumerate(((prob, ts, WHITE, True), (act, rs, MUTED, False))):
+                para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+                run = para.add_run()
+                run.text = t
+                run.font.name, run.font.size, run.font.bold = BODY, Pt(sz), b
+                run.font.color.rgb = colr
+            cards.append((k, c, num, body))
+        y += block_h + gap_tier
+    assert y - gap_tier <= 6.98, y
 
     # ── click sequence (the slide starts empty) ──
     clicks = [
@@ -433,13 +461,17 @@ def slide_how(prs):
         start = 350 if seg else 0
         clicks.append(steps + [(on, "fade", start, 400), (ex, "float", start + 150, 600)])
     clicks.append([(sub_r, "fade", 0, 400), (legend, "fade", 200, 500)])   # 8 problems
-    for c, num, body in cards:                                              # 9-28 one each
-        clicks.append([(c, "float", 0, 500), (num, "float", 0, 500), (body, "float", 0, 500)])
+    for k, c, num, body in cards:                                           # 9+ one each
+        step = [(c, "float", 0, 500), (num, "float", 0, 500), (body, "float", 0, 500)]
+        if k in tier_marks:                          # a tier's label comes with its first card
+            bar, lab = tier_marks[k]
+            step = [(bar, "wipe_down", 0, 400), (lab, "fade", 0, 400)] + step
+        clicks.append(step)
     animate(s, clicks)
 
     s.notes_slide.notes_text_frame.text = (
         "CLICKS: 1 title · 2 the five steps · 3 Detect · 4 Diagnose · 5 Decide · "
-        f"6 Recover · 7 Verify · 8 the {len(PROBLEMS)} problems · 9-{8 + len(PROBLEMS)} one problem each.\n\n"
+        f"6 Recover · 7 Verify · 8 the {len(PROBLEMS)} problems · 9-{8 + len(PROBLEMS)} one problem each (a tier label comes with its first card).\n\n"
         "Back to the laptop order that failed at payment.\n"
         "Detect: payment's own event says it returned a 504; Sentinel sees it in under a "
         "tenth of a second.\n"
@@ -450,7 +482,8 @@ def slide_how(prs):
         "Recover: Sentinel retries; the payment goes through.\n"
         "Verify: the order reaches shipping and notification, and every step is in the "
         "audit trail. About three seconds in total.\n\n"
-        "The same loop handles 21 scenarios, ranked by business value: number 1 puts the most "
+        "The same loop handles 21 scenarios, ranked by business value and grouped in four tiers: "
+        "Critical at the top, then High, Medium and Low. Number 1 puts the most "
         "money or customer trust at risk. Green ones "
         "Sentinel simply fixes. Blue ones it fixes and then tells the person responsible, "
         "like a good operator would. Amber are the only cases it stops for: a large credit "
