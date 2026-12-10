@@ -151,7 +151,7 @@ YES/NO.</div>
 <td class="say">Detect, diagnose, decide, recover, verify. Let me take them one by one.</td></tr>
 <tr><td class="n">3</td><td class="see"><span class="grn">1 · Detect</span></td>
 <td class="say">Detect. Every service reports each step it takes. When payment returned an error, Sentinel
-saw it in 0.06 seconds, while the order was still running, not hours later.</td></tr>
+saw it in 0.07 seconds, while the order was still running, not hours later.</td></tr>
 <tr><td class="n">4</td><td class="see"><span class="grn">2 · Diagnose</span></td>
 <td class="say">Diagnose. An AI agent reads that order's whole timeline and names the failing hop, the
 cause, the evidence, and how confident it is. For our laptop: a temporary payment gateway timeout.</td></tr>
@@ -256,30 +256,30 @@ released, cancelled, customer told), then <b>Over the credit limit</b> and answe
 <td class="say">So what does this save? Time, money, and it costs almost nothing in AI.</td></tr>
 <tr><td class="n">2</td><td class="see">Spotting a broken order</td>
 <td class="say">Time first, and these numbers are measured. Spotting a broken order: today hours, with
-Sentinel 0.06 seconds, while it happens.</td></tr>
+Sentinel 0.07 seconds, while it happens.</td></tr>
 <tr><td class="n">3</td><td class="see">Fixing a routine failure</td>
-<td class="say">Fixing a routine failure: today an agent re-keys it by hand; Sentinel does it in about 3.3 seconds.</td></tr>
+<td class="say">Fixing a routine failure: today an agent re-keys it by hand; Sentinel does it in about 3.1 seconds.</td></tr>
 <tr><td class="n">4</td><td class="see">A stage running slow</td>
-<td class="say">A slow stage: today noticed after the SLA is missed; Sentinel warns 5.7 seconds before the breach.</td></tr>
+<td class="say">A slow stage: today noticed after the SLA is missed; Sentinel warns 5.8 seconds before the breach.</td></tr>
 <tr><td class="n">5</td><td class="see">Retrying a payment</td>
-<td class="say">Payment retries: no double charges, zero in 118 charged orders.</td></tr>
-<tr><td class="n">6</td><td class="see">1,636 fixed with no person</td>
+<td class="say">Payment retries: no double charges, zero in 120 charged orders.</td></tr>
+<tr><td class="n">6</td><td class="see">1,688 fixed with no person</td>
 <td class="say">Now money, for a business with one lakh orders a month. If 2 percent fail, that is 2,000
-orders. Sentinel fixed 81.8 percent of recoverable failures in our tests, so about 1,636 need nobody.</td></tr>
-<tr><td class="n">7</td><td class="see">545 hours</td>
-<td class="say">At 20 minutes each, that is 545 hours of agent time every month.</td></tr>
-<tr><td class="n">8</td><td class="see">₹1.64 lakh</td>
-<td class="say">At 300 rupees an hour, about 1.64 lakh rupees a month.</td></tr>
-<tr><td class="n">9</td><td class="see">₹4.09 lakh</td>
-<td class="say">And if even 10 percent of those customers would have abandoned the order, about 4.09
+orders. Sentinel fixed 84.4 percent of recoverable failures in our tests, so about 1,688 need nobody.</td></tr>
+<tr><td class="n">7</td><td class="see">563 hours</td>
+<td class="say">At 20 minutes each, that is 563 hours of agent time every month.</td></tr>
+<tr><td class="n">8</td><td class="see">₹1.69 lakh</td>
+<td class="say">At 300 rupees an hour, about 1.69 lakh rupees a month.</td></tr>
+<tr><td class="n">9</td><td class="see">₹4.22 lakh</td>
+<td class="say">And if even 10 percent of those customers would have abandoned the order, about 4.22
 lakh rupees of sales are protected.</td></tr>
 <tr><td class="n">10</td><td class="see">AI cost bars</td>
 <td class="say">And the AI cost? One diagnosis is about 1,500 tokens. Even if every failure needed its own
 AI call, that is about 1,600 rupees a month on Claude Opus, and 157 rupees on Gemini Flash-Lite.
 In practice it is less: one outage is diagnosed once and the answer is reused. Today our POC runs
 on Gemini's free tier.</td></tr>
-<tr><td class="n">11</td><td class="see">Every ₹1 on AI saves ₹101+</td>
-<td class="say">So every rupee spent on AI saves at least 101 rupees in agent time alone, before counting
+<tr><td class="n">11</td><td class="see">Every ₹1 on AI saves ₹104+</td>
+<td class="say">So every rupee spent on AI saves at least 104 rupees in agent time alone, before counting
 the protected sales.<span class="tip">The money figures are assumptions, shown in the footnote. Offer to rerun them with any company's numbers.</span></td></tr>
 </table>
 </section>
@@ -294,12 +294,14 @@ the protected sales.<span class="tip">The money figures are assumptions, shown i
 <tr><td class="n">1</td><td class="see">From POC to production</td>
 <td class="say">Where do we take this next?</td></tr>
 <tr><td class="n">2</td><td class="see"><span class="grn">Now · Stage 2</span></td>
-<td class="say">Today we have a working POC: one command to run, 21 scenarios live, every failure
-detected, no unsafe action, and a Sentinel that fixes, informs, and asks only when it is risky.</td></tr>
+<td class="say">Today we have a working POC: 21 scenarios live, every failure detected, no unsafe
+action, and a Sentinel that fixes, informs, and asks only when it is risky. It already learns: a fix that
+keeps failing stops running and a person is asked instead. And it pays off: in our tests it saved 62 of
+83 orders a failure had stopped, and cut SLA misses from 83 to 21, three quarters fewer.</td></tr>
 <tr><td class="n">3</td><td class="see"><span class="blu">Stage 3 · Make it smarter</span></td>
 <td class="say">In Stage 3 we make it smarter: from 21 to more than 40 scenarios, like returns, partial
-shipments and fraud holds. It learns from outcomes, so past fixes become examples for the next
-diagnosis. Notifications go out by real email, SMS and Slack, and we test with overlapping failures.</td></tr>
+shipments and fraud holds. It learns more from outcomes: it picks the fix that worked before for the
+same error. Notifications go out by real email, SMS and Slack, and we test with overlapping failures.</td></tr>
 <tr><td class="n">4</td><td class="see"><span class="amb">Industrialise</span></td>
 <td class="say">Then we make it production-grade: an event stream with Kafka, PostgreSQL, Kubernetes,
 company login with roles, connectors for SAP, Salesforce and Shopify, and a pilot with a real
@@ -308,8 +310,8 @@ client. The principle never changes: the AI recommends, the policy decides, ever
 <td class="say">Remember the laptop order from the start, the one that failed at payment?</td></tr>
 <tr><td class="n">6</td><td class="see">Every hop turns green · Thank you!</td>
 <td class="say">This time, every hop goes green. Order delivered. Thank you.</td></tr>
-<tr><td class="n">7</td><td class="see">Questions? Sentinel detects them in 0.06 s.</td>
-<td class="say">Questions? Sentinel detects them in 0.06 seconds. Our answers may take slightly longer.
+<tr><td class="n">7</td><td class="see">Questions? Sentinel detects them in 0.07 s.</td>
+<td class="say">Questions? Sentinel detects them in 0.07 seconds. Our answers may take slightly longer.
 <span class="tip">Smile, pause, let them laugh. Then: “We'd love your questions.”</span></td></tr>
 </table>
 </section>
@@ -333,7 +335,7 @@ customer or payment data). The failures, the events, the recovery and the scorin
 service keeps its own log of what really failed, and Sentinel is scored against it.</td></tr>
 <tr><td>How do you avoid double charges?</td><td>Every call carries an idempotency key derived from the
 order. The payment service recognises a repeat and replays the first result instead of charging
-again: 0 double charges in 118 charged orders.</td></tr>
+again: 0 double charges in 120 charged orders.</td></tr>
 <tr><td>Is the refund flow on slide 3 working?</td><td>Yes, end to end: refund, stock release, cancel and the
 customer message all run today, and we can show it live (dashboard scenario 20, undeliverable order). And it is the last resort: if a
 courier can collect within 3 days, Sentinel rebooks the delivery instead (scenario 19, missed courier pickup). Above the refund limit it waits
@@ -356,8 +358,15 @@ addresses, not its code.</td></tr>
 <tr><td>Why not let the AI act on its own?</td><td>No hard guarantee against a harmful action on money or
 stock. We want a near-zero false-action rate and a full audit, so a rule-based policy stays in charge.</td></tr>
 <tr><td>How did you test it?</td><td>An evaluation harness: 136 orders across 22 scenarios, scored
-against ground truth. 100% detection, 100% correct diagnosis, 0 unsafe automatic actions, 108 unit
+against ground truth. 100% detection, 100% correct diagnosis, 0 unsafe automatic actions, 121 unit
 tests and CI on every push.</td></tr>
+<tr><td>How did you measure the SLA and value figures?</td><td>An order counts as at risk when a failed call
+or a rejection stopped it. Without Sentinel it waits for a person to notice, so it misses its SLA (34 s end to
+end, the sum of the stage limits). With Sentinel, 62 of 83 such orders were completed (₹20,249 of ₹26,999),
+and only 21 missed the SLA, mostly the cases a person has to decide.</td></tr>
+<tr><td>What does "it learns" mean today?</td><td>If the same fix fails three times in a row for the same error,
+Sentinel stops running it automatically, asks a person instead and tells the operations lead. One successful
+approved try, or 30 minutes, and it runs automatically again.</td></tr>
 </table>
 <div class="foot">AI prices on slide 4 are list prices found on 3 Dec 2026 (Gemini 3.5 Flash-Lite $0.30 / $2.50,
 Claude Opus 5.5 $4 / $20 per million input / output tokens). Check the official pricing pages before presenting.</div>
