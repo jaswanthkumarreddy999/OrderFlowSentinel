@@ -1119,12 +1119,12 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
             <div class="ph"><div class="pt"><span data-i="bars"></span>What it is worth to the business</div><span style="font-size:.72rem">from this run's real results · assumptions editable</span></div>
             <div class="pb">
               <div class="st-assume">
-                <div class="field"><label>Stalled orders customers cancel</label><input type="number" id="sm-cancel" min="0" max="100" value="30"><span>%</span></div>
+                <div class="field"><label>Stalled orders customers cancel</label><input type="number" id="sm-cancel" min="0" max="100" value="10"><span>%</span></div>
                 <div class="field"><label>Gross margin</label><input type="number" id="sm-margin" min="0" max="100" value="25"><span>%</span></div>
-                <div class="field"><label>Cost to handle a failure by hand</label><span>₹</span><input type="number" id="sm-ticket" min="0" value="250"></div>
+                <div class="field"><label>Cost to handle a failure by hand</label><span>₹</span><input type="number" id="sm-ticket" min="0" value="100"></div>
                 <div class="field"><label>Cost of one AI call</label><span>₹</span><input type="number" id="sm-ai" min="0" step="0.01" value="0.10"></div>
                 <div class="field"><label>Orders a month (projection)</label><input type="number" id="sm-volume" min="0" step="10000" value="100000"></div>
-                <div class="field"><label>Orders that hit a failure in real life</label><input type="number" id="sm-failrate" min="0" max="100" step="0.5" value="5"><span>%</span></div>
+                <div class="field"><label>Orders that hit a failure in real life</label><input type="number" id="sm-failrate" min="0" max="100" step="0.5" value="2"><span>%</span></div>
               </div>
               <div class="st-kpis st-money" style="margin-top:14px">
                 <div class="kpi bl"><div class="kv" id="sm-moving">–</div><div class="kl">Order value kept moving</div><div class="st-sub" id="sm-moving-s"></div></div>
@@ -2649,11 +2649,11 @@ function smWorth(t, a){
 }
 function smInit(){
   try {
-    const saved = JSON.parse(localStorage.getItem('ofs-stress-money') || '{}');
+    const saved = JSON.parse(localStorage.getItem('ofs-stress-money-v2') || '{}');
     SM_FIELDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
   } catch {}
   SM_FIELDS.forEach(id => $(id).addEventListener('input', () => {
-    try { localStorage.setItem('ofs-stress-money', JSON.stringify(Object.fromEntries(SM_FIELDS.map(f => [f, $(f).value])))); } catch {}
+    try { localStorage.setItem('ofs-stress-money-v2', JSON.stringify(Object.fromEntries(SM_FIELDS.map(f => [f, $(f).value])))); } catch {}
     if (ST.data) renderMoney(ST.data);
   }));
 }

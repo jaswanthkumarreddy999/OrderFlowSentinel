@@ -800,6 +800,9 @@ def slide_arch(prs):
 # ── slide 4: what it saves ───────────────────────────────────────────────────
 # Measured (evaluation run of 10 Dec 2026, 136 orders, scored against ground truth)
 AUTO_FIXED = 0.844            # share of recoverable failures fixed with no person
+# Measured (Stress Test, 10 Dec 2026): 1,000 orders sent at once, 3 random faults
+BURST_ORDERS, BURST_FAILURES, BURST_AI_CALLS = 1_000, 932, 7
+STRESS_ORDERS = 3_500         # all stress-test orders scored that day (1,000 + 2,000 + 500)
 # Assumptions for the money model: change them here and rebuild
 ORDERS_PER_MONTH = 100_000
 FAILURE_RATE = 0.02           # orders that hit a failure
@@ -853,8 +856,8 @@ def slide_value(prs):
              "3.1 s, automatically"),
             ("A stage running slow", "Noticed after the SLA is missed",
              "Warned 5.8 s before the breach"),
-            ("Retrying a payment", "Risk of double charges and refunds",
-             "0 double charges in 120 orders")]
+            (f"{BURST_ORDERS:,} orders at once", "Systems and staff swamped",
+             f"{BURST_FAILURES} of {BURST_FAILURES} caught · 0 double charges")]
     time_rows = []
     for i, (what, before, after) in enumerate(rows):
         y = 2.02 + i * 1.12
@@ -928,13 +931,20 @@ def slide_value(prs):
         b = shape(s, MSO_SHAPE.RECTANGLE, rx, y + 0.27, w, 0.13, fill=col, name=f"Bar {i + 1}")
         bars.append((t, b))
     ratio = agent_rs / claude
-    punch = text(s, rx, ay + 1.78, rw, 0.4,
+    punch = text(s, rx, ay + 1.74, rw, 0.4,
                  [("Every ₹1 spent on AI saves ", {}), (f"₹{ratio:,.0f}+", {"color": EMERALD}),
                   (" in agent time alone.", {})],
                  size=15, color=WHITE, bold=True, name="Punchline")
+    proof = text(s, rx, ay + 2.1, rw, 0.3,
+                 [("Measured: ", {"color": MUTED}),
+                  (f"{BURST_AI_CALLS} AI calls", {"color": SKY, "bold": True}),
+                  (f" covered all {BURST_FAILURES} failures of a {BURST_ORDERS:,}-order burst.",
+                   {})],
+                 size=12.5, color=SOFT, name="Proof")
 
-    foot = text(s, 0.7, 6.72, 11.95, 0.4,
-                f"Time: measured, 136 orders scored against each service's own failure log.  "
+    foot = text(s, 0.7, 6.82, 11.95, 0.4,
+                f"Time: measured, 136 scenario orders and {STRESS_ORDERS:,} stress-test orders "
+                f"(up to {BURST_ORDERS:,} at once), scored against each service's own failure log.  "
                 f"Money: illustrative assumptions: {FAILURE_RATE:.0%} of orders fail · "
                 f"{MANUAL_MIN} min each by hand · ₹{AGENT_RS_PER_HOUR}/h · {ABANDON_RATE:.0%} "
                 f"abandoned · ₹{AVG_ORDER_RS:,} average order · ₹{RS_PER_USD} = $1 · "
@@ -952,7 +962,8 @@ def slide_value(prs):
     clicks.append([(alab, "fade", 0, 400)]                                      # 10 AI cost
                   + [st for i, (t, b) in enumerate(bars)
                      for st in ((t, "fade", 250 * i, 400), (b, "wipe", 250 * i + 150, 700))])
-    clicks.append([(punch, "float", 0, 700), (foot, "fade", 300, 500)])          # 11
+    clicks.append([(punch, "float", 0, 700), (proof, "fade", 500, 600),        # 11
+                   (foot, "fade", 900, 500)])
     animate(s, clicks)
 
     s.notes_slide.notes_text_frame.text = (
@@ -960,7 +971,10 @@ def slide_value(prs):
         "vs savings · 11 punchline and assumptions.\n\n"
         "Time first, and these are measured: a broken order is found in 0.07 seconds "
         "instead of hours, a routine failure is fixed in about 3.1 seconds instead of by an agent, "
-        "slow stages are flagged before the SLA is missed, and retries never charge twice.\n\n"
+        "slow stages are flagged before the SLA is missed. And it holds at volume: we sent "
+        f"{BURST_ORDERS:,} orders at once with three services failing, and Sentinel caught all "
+        f"{BURST_FAILURES} failures, diagnosed every one correctly and never charged a customer "
+        "twice. We can run that live in the Stress Test tab.\n\n"
         f"Money, for a business with {ORDERS_PER_MONTH:,} orders a month. If {FAILURE_RATE:.0%} "
         f"fail, that is {failed:,.0f} orders. Sentinel fixed {AUTO_FIXED:.1%} of recoverable "
         f"failures in our tests, so about {fixed:,.0f} need nobody. At {MANUAL_MIN} minutes "
@@ -970,8 +984,9 @@ def slide_value(prs):
         "orders a failure stopped, Sentinel saved 62, and SLA misses fell from 83 to 21.\n\n"
         f"And the AI? One diagnosis is about {TOKENS_IN + TOKENS_OUT:,} tokens. Even if every "
         f"failure needed its own call, that is {rs(claude)} a month on Claude Opus and "
-        f"{rs(gemini)} on Gemini Flash-Lite. In practice it is less: one outage is diagnosed "
-        "once and the answer reused. Today our POC runs on Gemini's free tier.")
+        f"{rs(gemini)} on Gemini Flash-Lite. In practice it is far less: in the "
+        f"{BURST_ORDERS:,}-order burst, {BURST_AI_CALLS} AI calls covered all {BURST_FAILURES} "
+        "failures, because one outage is diagnosed once and the answer reused. Today our POC runs on Gemini's free tier.")
 
 
 # ── slide 5: what's next, then thank you ─────────────────────────────────────
@@ -981,6 +996,7 @@ ROADMAP = [
         "Fixes, informs; asks only when risky",
         "Learns: stops a fix that keeps failing",
         "100% detected · 0 unsafe actions",
+        "Tested at 1,000 orders at once",
         "SLA misses cut 75%: 83 → 21",
         "Claude → Gemini → rules, all audited"]),
     ("STAGE 3  ·  8 WEEKS", "Make it smarter", SKY, [
@@ -988,7 +1004,7 @@ ROADMAP = [
         "split orders",
         "Learns more: picks the fix that worked before",
         "Real email, SMS and Slack for every notification",
-        "Tougher tests: overlapping failures, real traces"]),
+        "Tougher tests: replay a real client's order traffic"]),
     ("INDUSTRIALISE", "Production-grade", AMBER, [
         "Kafka event stream · PostgreSQL",
         "Kubernetes, many servers, monitoring",
@@ -1132,10 +1148,10 @@ def slide_next(prs):
         "CLICKS: 1 title · 2 now · 3 Stage 3 · 4 industrialise · 5 the closing pipeline · "
         "6 every hop turns green, thank you · 7 questions.\n\n"
         "Today we have a working POC: 21 scenarios, including an error nobody planned for, every failure detected, no unsafe "
-        "action. It already learns: a fix that keeps failing stops running and a person is "
+        "action, and it holds up with 1,000 orders arriving at once. It already learns: a fix that keeps failing stops running and a person is "
         "asked instead. In our tests it saved 62 of 83 stopped orders and cut SLA misses by "
         "three quarters. In Stage 3 we make it smarter: more than 40 scenarios, choosing the fix "
-        "that worked before, real email, SMS and Slack for every notification, and tougher tests. Then we "
+        "that worked before, real email, SMS and Slack for every notification, and tests on a real client's order traffic. Then we "
         "industrialise: an event stream, PostgreSQL, Kubernetes, company login, connectors "
         "to SAP, Salesforce and Shopify, and a pilot with a real client. The principle never "
         "changes: the AI recommends, the policy decides, and everything is audited.\n\n"

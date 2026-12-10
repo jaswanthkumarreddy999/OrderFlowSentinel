@@ -335,14 +335,15 @@ Getting there took five changes, all of which a real deployment needs too:
   of local ports.
 
 **What it is worth.** The Stress Test tab turns each run's real results into money, with
-the assumptions on the page to edit (defaults: 30% of stalled orders cancelled, 25% gross
-margin, ₹250 to handle a failure by hand, ₹0.10 per AI call): order value kept moving,
+the assumptions on the page to edit (defaults, the same as the pitch deck's: 10% of stalled
+orders abandoned, 25% gross margin, ₹100 to handle a failure by hand (20 minutes at ₹300 an
+hour), ₹0.10 per AI call): order value kept moving,
 revenue and profit protected, support cost avoided, AI cost, and the total added to profit,
 with a running total per wave. It projects a month from the value per failure handled and a
-realistic failure rate (default 5% of orders), not from the test's own, much higher, failure
-rate. From the 1,000-order burst: ₹2.06 L of orders kept moving, ₹2.48 L added to profit
-(mostly support cost avoided) for ₹1 of AI; at 1 lakh orders a month with 5% failing, about
-₹13.3 L a month, ₹1.6 Cr a year. A projection from test data, not a measurement.
+realistic failure rate (default 2% of orders), not from the test's own, much higher, failure
+rate. From the 1,000-order burst: ₹2.06 L of orders kept moving and ₹98,259 added to profit
+(mostly support cost avoided) for under ₹1 of AI; at 1 lakh orders a month with 2% failing,
+about ₹2.1 L a month, ₹25 L a year. A projection from test data, not a measurement.
 
 Each scenario resets Sentinel, injects a fault — **persistent** (outage) or
 **flaky** (fires with a given probability, so retries can genuinely succeed) —
