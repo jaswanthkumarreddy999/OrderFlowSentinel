@@ -43,12 +43,12 @@
 <p class="fig"><img src="images/fig_big_picture.png" width="640"></p>
 <p>&nbsp;</p>
 <p><b>Team Power House</b>: T. Jaswanth Kumar Reddy · Sk. Sana Saniya Banu · A. Lakshmi Sindhura · A. Rajeshwari</p>
-<p>Version 2.2 · 7 December 2026 · follows the Jatayu architecture template (TMP-AD-AD-5-002)</p>
+<p>Version 2.3 · 10 December 2026 · follows the Jatayu architecture template (TMP-AD-AD-5-002)</p>
 
 <h2 style="page-break-before:always">Document Revisions</h2>
 <table class="grid">
 <tr><th>Date</th><th>Version</th><th>Description</th><th>Author</th></tr>
-<tr><td>2026-12-10</td><td>2.3</td><td>Sentinel learns from outcomes: a retry, reroute or token refresh that fails three times in a row for the same error stops running automatically (a person is asked instead, and the operations lead is told) until an approved try works. Business-impact metrics from the use case: recovered-order value and SLA breaches avoided, live on the dashboard and in the evaluation. The operator key is always required and only the dashboard may call Sentinel from a browser. Fresh evaluation results.</td><td>Team Power House</td></tr>
+<tr><td>2026-12-10</td><td>2.3</td><td>Sentinel learns from outcomes: a retry, reroute or token refresh that fails three times in a row for the same error stops running automatically (a person is asked instead, and the operations lead is told) until an approved try works. Business-impact metrics from the use case: recovered-order value and SLA breaches avoided, live on the dashboard and in the evaluation. The operator key is always required and only the dashboard may call Sentinel from a browser. Stress test with several faults at once: one outage now produces one grouped YES/NO question instead of one per order, and failures a recovery runs into further down the pipeline are scored as real. Fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-07</td><td>2.2</td><td>Customers are told when Sentinel corrects their pincode or moves their installation slot. Scenario 21: an error nobody planned for, which Sentinel detects, explains and hands to a person instead of guessing; a request a service refused (HTTP 4xx) is never retried. The Scenarios tab sorts by how common a problem is and by business value; a scenario guide (SCENARIOS.md) explains every scenario. Fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-05</td><td>2.1</td><td>Mentor connect 2: Sentinel now acts like a human operator. Three autonomy levels by risk (fix; fix and inform; ask YES/NO), a notification centre, plain customer messages, five new playbook actions (credit review, close duplicate, expedite, rebook delivery, cancel and refund as a last resort), scenarios 19 and 20, an Inbox screen, fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-03</td><td>2.0</td><td>Rewritten to be easy to read for anyone: "In plain words" boxes, everyday comparisons, a story of one order. 10 new diagrams and 12 screenshots of the working product. Table of contents and Document Approval added, as in the template.</td><td>Team Power House</td></tr>
@@ -120,7 +120,7 @@
 <tr><td>Jatayu S6 Use case Details, Use case 1: OrderFlow Sentinel</td><td>Season 6</td><td>docs/1.Use case Details.pdf</td></tr>
 <tr><td>Jatayu Season 6 Stage wise Overview</td><td>v.2</td><td>docs/4.Jatayu Season 6 Stage wise Overview v.2.docx.pdf</td></tr>
 <tr><td>Sample Architecture Document (template)</td><td>TMP-AD-AD-5-002</td><td>docs/Sample Architecture Document.doc</td></tr>
-<tr><td>Stage 2 pitch deck (5 slides) and pitch script</td><td>Stage 2</td><td>docs/OrderFlow_Sentinel_Pitch.pptx, docs/OrderFlow_Sentinel_Pitch_Script.pdf</td></tr>
+<tr><td>Stage 2 pitch deck (5 slides, with speaker notes)</td><td>Stage 2</td><td>docs/OrderFlow_Sentinel_Pitch.pptx</td></tr>
 <tr><td>Project README and source code</td><td>main</td><td>github.com/jaswanthkumarreddy999/OrderFlowSentinel</td></tr>
 <tr><td>Scenario guide: every scenario, how it is detected and solved, who gets which message</td><td>Stage 2</td><td>SCENARIOS.md</td></tr>
 <tr><td>Evaluation report</td><td>7 Dec 2026 run, seed 42, 22 evaluation scenarios, 136 orders</td><td>evaluation/results/latest.md</td></tr>
@@ -301,7 +301,7 @@
 <tr><td>sentinel/storage.py, feedback/</td><td>SQLite incidents and audit; success rate per action</td></tr>
 <tr><td>simulator/</td><td>The six services, the fault injector (20 faults), the 21 scenarios and their live runner</td></tr>
 <tr><td>dashboard/index.html</td><td>The operator UI, one file, no build step; tabs open directly by link (e.g. #scenarios)</td></tr>
-<tr><td>evaluation/</td><td>Scenario runner and scoring against ground truth</td></tr>
+<tr><td>evaluation/</td><td>Scenario runner, multi-fault stress test, and scoring against ground truth</td></tr>
 <tr><td>tests/, .github/workflows/ci.yml</td><td>97 unit tests including the layering guard; lint and tests on every push</td></tr>
 </table>
 
@@ -389,6 +389,7 @@
 <li><b>Feedback and learning:</b> every outcome is recorded and shown (Screenshot 11). For fixes that only work when the other service is healthy (retry, reroute, token refresh), Sentinel tracks each try per error (service, failure type, error code). Three failures in a row in the last 30 minutes and it stops running that fix automatically: the next orders with that error go straight to one YES/NO question instead of waiting on retries, the operations lead is told once, and the audit trail records "auto_fix_stopped". It trusts the fix again as soon as a person-approved try works, or after 30 minutes. Fixes that fail because of one bad order (an address, a credit limit) are not learned from, so one bad order cannot switch a fix off for everyone.</li>
 <li><b>Business impact:</b> the dashboard and the evaluation report the use case's business metrics: orders a failure stopped that Sentinel recovered, their value, and SLA breaches with and without Sentinel (end-to-end SLA = the sum of the stage limits, 34 s; without Sentinel a stopped order waits for manual triage and misses it).</li>
 <li><b>Notifications and approvals:</b> every update, customer message and YES/NO question is stored in SQLite and the audit trail; unanswered questions take their safe default at the deadline; answers come from the Inbox or <i>POST /notifications/{id}/answer</i>.</li>
+<li><b>One outage, one question:</b> while a question about an API error is waiting, more orders hit by the same error at the same service join it ("40 orders on hold at payment"); one answer is applied to every order and the outcome is reported per order. Rejections (an address, stock) and money decisions are about one order each, so they are still asked one by one.</li>
 </ul>
 <p class="fig"><img src="images/dash_policy.png" width="620"></p>
 <p class="cap">Screenshot 9. Policies: each rule, whether it runs automatically, and the reason behind it.</p>
@@ -400,7 +401,7 @@
 <table class="plain"><tr><td><span class="tag">In plain words</span> What could go wrong, what we already do about it, and what we will do next. The biggest honest limit: so far Sentinel has only been tested on problems we created ourselves, one at a time.</td></tr></table>
 <table class="grid">
 <tr><th>Risk or limitation</th><th>Impact</th><th>What we do now</th><th>Planned</th></tr>
-<tr><td>Scores come from single, self-injected faults</td><td>100% detection may not hold for real or overlapping failures</td><td>Ground truth recorded by the services, not Sentinel; flaky and persistent variants</td><td>Overlapping and noisy scenarios; public trace datasets</td></tr>
+<tr><td>Scores come from self-injected faults</td><td>100% detection may not hold for real failures</td><td>Ground truth recorded by the services, not Sentinel; a stress test with several faults at once and up to 150 concurrent orders</td><td>Noisy real traffic; public trace datasets</td></tr>
 <tr><td>One computer, timelines in memory</td><td>Timelines lost on restart; no scaling out</td><td>Incidents, audit and saved AI answers persisted</td><td>Event broker + PostgreSQL</td></tr>
 <tr><td>AI answer can be wrong</td><td>A wrong action recommended</td><td>AI only recommends; policy decides; schema checks; under 50% asks a person; high agreement with the rule engine</td><td>Track AI vs outcome per incident</td></tr>
 <tr><td>AI quota, slowness or outage</td><td>Slow or missing AI diagnosis</td><td>12 s timeout, Claude → Gemini → saved answers → rules, key rotation</td><td>Self-hosted back-up model</td></tr>
@@ -475,6 +476,15 @@
 <tr><td>AI and rule engine agreement</td><td>High</td><td>100% of the AI's diagnoses</td></tr>
 <tr><td>AI call time limit</td><td>Recovery never waits on AI</td><td>12 s, then saved answers or rules</td></tr>
 </table>
+<p><b>Stress test</b> (<i>evaluation/stress_test.py</i>, 10 Dec 2026): a fault on 3 to 5 services at the same time, 40 to 150 orders at once.</p>
+<table class="grid">
+<tr><th>Round</th><th>Faults at once</th><th>Orders</th><th>Detected</th><th>Fixed</th><th>Unsafe / double charges</th><th>Time to detect (mean / max)</th></tr>
+<tr><td>Every service flaky</td><td>5 at 30%</td><td>40</td><td>55 of 55</td><td>54 of 55</td><td>0 / 0</td><td>0.10 s / 0.29 s</td></tr>
+<tr><td>With rejections</td><td>Rate limit 100%, payment, address, SMS at 40%</td><td>60</td><td>138 of 138</td><td>117 of 138</td><td>0 / 0</td><td>0.22 s / 0.43 s</td></tr>
+<tr><td>Payment outage + flaky</td><td>Payment 100%, stock, SMS</td><td>40 in 4 waves</td><td>50 of 50</td><td>10 of 50; 40 on hold behind <b>one</b> question, all 40 through after one YES</td><td>0 / 0</td><td>0.06 s / 0.11 s</td></tr>
+<tr><td>Load burst</td><td>4 at 20%</td><td>150</td><td>131 of 131</td><td>131 of 131</td><td>0 / 0</td><td>0.40 s / 0.94 s</td></tr>
+</table>
+<p class="small">Diagnosis was 100% correct in every round. Under load Gemini hit its rate limit and the rule engine diagnosed instead, still correctly. Orders not fixed are by design: the address fault also rejects corrected addresses, and a total outage needs a person.</p>
 <p class="fig"><img src="images/dash_feedback.png" width="620"></p>
 <p class="cap">Screenshot 11. Feedback Loop: what Sentinel has learned. Retry for payment 504 failed for three orders in a row, so it stopped and asks a person; retry for inventory 503 keeps working and stays automatic.</p>
 
@@ -488,14 +498,14 @@
 <li><b>Stage watcher:</b> the only detector for orders that hang without ever reporting back.</li>
 <li><b>Storage and audit:</b> the record that lets every decision be explained afterwards.</li>
 </ul>
-<p>Each has unit tests (121 in total, all passing on 10 Dec 2026) and is exercised by the evaluation harness.</p>
+<p>Each has unit tests (126 in total, all passing on 10 Dec 2026) and is exercised by the evaluation harness.</p>
 
 <h2>4. Review Comments on Architectural POC</h2>
 <table class="grid">
 <tr><th>Comment (mentor connect 1, 30 Nov 2026)</th><th>Response</th></tr>
 <tr><td>Show the top issues customers face, as scenarios in a realistic business setting</td><td>Scenarios tab: 21 business problems, one per fault, each explained and run live, sortable by frequency and business value (section 4.3)</td></tr>
 <tr><td>Make sure the demo works correctly</td><td>All 21 scenarios run end to end; transient faults make every walkthrough repeatable; saved AI answers keep the AI diagnosis visible even without quota</td></tr>
-<tr><td>Focus on the architecture document and the presentation</td><td>Version 2.0 of this document, with diagrams and screenshots, and a 5-slide animated pitch deck with a click-by-click script</td></tr>
+<tr><td>Focus on the architecture document and the presentation</td><td>Version 2.0 of this document, with diagrams and screenshots, and a 5-slide animated pitch deck with speaker notes</td></tr>
 <tr><th>Comment (mentor connect 2, 4 Dec 2026)</th><th>Response</th></tr>
 <tr><td>The project is very good; the demo and documented code weigh most</td><td>Code and tests extended first (108 tests); README documents the new behaviour</td></tr>
 <tr><td>Automate with the least human intervention, especially for the customer</td><td>Former "a person decides" cases now have playbooks; the customer is messaged automatically and is never asked to do anything unless truly needed</td></tr>
@@ -514,6 +524,7 @@
 <tr><td>Other-warehouse and rebooking actions</td><td>Stock-outs and missing engineers were always escalated, though a safe automatic fix exists before payment or within 48 h</td></tr>
 <tr><td>Transient faults and recovery-attempt marking</td><td>A live demo of a blip must show the retry succeeding every time, not by chance</td></tr>
 <tr><td>Stage watcher with learned timings</td><td>Delays were only seen after a slow stage finished, and never if it hung; now breaches are predicted 5.8 s early on average</td></tr>
+<tr><td>One grouped question per outage</td><td>The stress test showed one payment outage sending 40 separate YES/NO questions to the on-call engineer</td></tr>
 <tr><td>Learning loop: stop a fix that keeps failing</td><td>During an outage every order waited on retries that could not work; the feedback store only recorded outcomes</td></tr>
 <tr><td>Business-impact metrics</td><td>The use case measures success in recovered-order value and SLA-breach reduction, not only in detection scores</td></tr>
 <tr><td>Operator key always required; CORS limited to the dashboard</td><td>An optional key and any-origin access let anyone who could reach Sentinel answer a YES/NO question</td></tr>

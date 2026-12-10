@@ -32,6 +32,16 @@ def test_recovery_attempt_truths_are_ignored():
     assert len(t) == 1
 
 
+def test_new_failure_downstream_during_recovery_counts():
+    # the address fix gets the order further, then the confirmation fails: a real new failure
+    t = first_attempt_truths([truth("a", "provisioning", "rejection", None, "address: mismatch"),
+                              truth("a", "notification", code=500, onset=103, recovery=True)])
+    assert len(t) == 2
+    s = score(list(t.values()), [incident("a", "provisioning", "rejection", "enrich_resubmit"),
+                                 incident("a", "notification", detected=103.2, resolved=104)])
+    assert s["detection"]["precision_pct"] == 100.0 and s["false_auto_actions"] == 0
+
+
 def test_perfect_run():
     s = score([truth("a"), truth("b")], [incident("a"), incident("b")])
     assert s["detection"]["precision_pct"] == 100.0

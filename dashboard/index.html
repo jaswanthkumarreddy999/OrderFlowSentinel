@@ -2094,7 +2094,7 @@ async function loadInbox() {
   b.textContent = d.waiting || '';
   b.className = 'nbadge' + (d.waiting ? ' show' : '');
   // Redraw only when something changed, so a YES/NO button never moves mid-click
-  const sig = d.notifications.map(n => `${n.id}:${n.status || ''}`).join(',');
+  const sig = d.notifications.map(n => `${n.id}:${n.status || ''}:${(n.orders || []).length}`).join(',');
   if (sig !== INBOX_SIG) { INBOX_SIG = sig; renderInbox(); }
 }
 let INBOX_SIG = '';
@@ -2110,7 +2110,7 @@ function noteHtml(n) {
   const done = n.kind === 'approval' && !waiting;
   const left = waiting ? Math.max(0, Math.round(n.deadline - Date.now() / 1000)) : 0;
   return `<div class="note ${waiting ? 'ask' : ''} ${done ? 'done' : ''}">
-    <div class="note-top"><span>To <span class="note-who">${esc(n.audience_label)}</span>${n.order_id ? ` · order <code>${esc(n.order_id)}</code>` : ''}</span><span>${when}</span></div>
+    <div class="note-top"><span>To <span class="note-who">${esc(n.audience_label)}</span>${(n.orders || []).length > 1 ? ` · <b>${n.orders.length} orders</b>` : n.order_id ? ` · order <code>${esc(n.order_id)}</code>` : ''}</span><span>${when}</span></div>
     <div class="note-title">${esc(n.title)}</div>
     <div class="note-msg">${esc(n.message)}</div>
     ${waiting ? `<div class="note-actions">

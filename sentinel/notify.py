@@ -9,6 +9,9 @@
 #                            what happened, what Sentinel recommends, "Reply YES
 #                            to …", "Reply NO to …", and what happens if nobody
 #                            answers by the deadline (always the safe option).
+#                            Questions about the same outage are grouped: while one
+#                            is waiting, more orders hit by the same error join it,
+#                            so a person answers once for all of them.
 #
 # Every notification is stored in SQLite and written to the audit trail. Roles
 # stand for the people a real operations team would page; in production each
@@ -17,6 +20,7 @@
 import asyncio
 import os
 import time
+from collections import Counter
 from typing import Awaitable, Callable, Dict, List, Optional
 
 import httpx
@@ -39,7 +43,8 @@ APPROVAL_TIMEOUT_S = float(os.environ.get("SENTINEL_APPROVAL_TIMEOUT_S", "900"))
 
 RECENT_LIMIT = 500
 recent: List[dict] = []                       # newest first, for the dashboard
-_handlers: Dict[int, Dict[str, Callable[[], Awaitable[str]]]] = {}
+# notification id → {"YES": [handler per order], "NO": [...]}
+_handlers: Dict[int, Dict[str, List[Callable[[], Awaitable[str]]]]] = {}
 
 
 def _clock(ts: float) -> str:
@@ -92,26 +97,63 @@ async def tell_customer(order_id: str, message: str, order_data: Optional[dict] 
     return rec["id"]
 
 
+def _approval_message(rec: dict) -> str:
+    orders = rec.get("orders") or [rec.get("order_id")]
+    n = len(orders)
+    all_ = f" (all {n} orders)" if n > 1 else ""
+    shown = ", ".join(orders[:12]) + (f" and {n - 12} more" if n > 12 else "")
+    return (f"What happened: {rec['what_happened']}\n"
+            + (f"Orders on hold ({n}): {shown}\n" if n > 1 else "")
+            + f"Sentinel recommends: {rec['recommendation']}\n"
+            f"Reply YES to {rec['choices']['YES']}{all_}.\n"
+            f"Reply NO to {rec['choices']['NO']}{all_}.\n"
+            f"No answer by {_clock(rec['deadline'])}? Sentinel will "
+            f"{rec['choices'][rec['default']]}{all_}.")
+
+
+def _waiting_group(group: list) -> Optional[dict]:
+    return next((n for n in recent if n.get("kind") == "approval" and n.get("status") == "waiting"
+                 and n.get("group") == group and n["id"] in _handlers), None)
+
+
 def ask(role: str, order_id: Optional[str], title: str, what_happened: str,
         recommendation: str, yes: tuple, no: tuple, default: str = "NO",
-        timeout_s: Optional[float] = None) -> int:
+        timeout_s: Optional[float] = None, group: Optional[tuple] = None,
+        group_title: Optional[str] = None) -> int:
     """
     Ask one person one clear question. `yes` and `no` are (what it does, handler):
     the handler is an async function run when that answer arrives and returns a
     short result. If nobody answers in time, `default` ("YES" or "NO") is applied;
     it should always be the safe choice.
+
+    `group` marks questions about the same problem (e.g. one outage). While such a
+    question is waiting, a new order with the same group joins it instead of
+    asking again; the answer then applies to every order in it. `group_title`
+    is its title once it covers several orders, with {n} for the count.
     """
+    key = list(group) if group is not None else None
+    if key is not None:
+        rec = _waiting_group(key)
+        if rec is not None:
+            if order_id not in rec["orders"]:
+                rec["orders"].append(order_id)
+                _handlers[rec["id"]]["YES"].append(yes[1])
+                _handlers[rec["id"]]["NO"].append(no[1])
+                if rec.get("group_title"):
+                    rec["title"] = rec["group_title"].format(n=len(rec["orders"]))
+                rec["message"] = _approval_message(rec)
+                storage.update_notification(rec["id"], rec)
+                storage.audit("sentinel", "approval_grouped", order_id, audience=role,
+                              notification_id=rec["id"], orders=len(rec["orders"]))
+            return rec["id"]
     deadline = time.time() + (APPROVAL_TIMEOUT_S if timeout_s is None else timeout_s)
-    choices = {"YES": yes[0], "NO": no[0]}
-    message = (f"What happened: {what_happened}\n"
-               f"Sentinel recommends: {recommendation}\n"
-               f"Reply YES to {yes[0]}.\n"
-               f"Reply NO to {no[0]}.\n"
-               f"No answer by {_clock(deadline)}? Sentinel will {choices[default]}.")
-    rec = _save(_new("approval", role, order_id, title, message, status="waiting",
-                     choices=choices, default=default, deadline=deadline,
-                     recommendation=recommendation))
-    _handlers[rec["id"]] = {"YES": yes[1], "NO": no[1]}
+    rec = _new("approval", role, order_id, title, "", status="waiting",
+               choices={"YES": yes[0], "NO": no[0]}, default=default, deadline=deadline,
+               recommendation=recommendation, what_happened=what_happened,
+               orders=[order_id], group=key, group_title=group_title)
+    rec["message"] = _approval_message(rec)
+    rec = _save(rec)
+    _handlers[rec["id"]] = {"YES": [yes[1]], "NO": [no[1]]}
     storage.audit("sentinel", "approval_requested", order_id, audience=role, title=title,
                   notification_id=rec["id"], default=default)
     return rec["id"]
@@ -132,11 +174,18 @@ async def answer(nid: int, choice: str, by: str = "operator") -> dict:
     if choice not in ("YES", "NO"):
         raise ValueError("Answer YES or NO")
     rec["status"] = "running"
-    handler = _handlers.pop(nid, {}).get(choice)
-    try:
-        outcome = await handler() if handler else "nothing to do (Sentinel restarted)"
-    except Exception as e:                       # report, never crash the caller
-        outcome = f"failed: {type(e).__name__}: {e}"
+    handlers = _handlers.pop(nid, {}).get(choice) or []
+    results = await asyncio.gather(*[h() for h in handlers], return_exceptions=True)
+    results = [f"failed: {type(r).__name__}: {r}" if isinstance(r, BaseException) else r
+               for r in results]                 # report, never crash the caller
+    if not results:
+        outcome = "nothing to do (Sentinel restarted)"
+    elif len(results) == 1:
+        outcome = results[0]
+    else:                                        # one answer for a group of orders
+        rec["outcomes"] = dict(zip(rec.get("orders") or [], results))
+        outcome = f"{len(results)} orders: " + "; ".join(
+            f"{c} × {r}" if c > 1 else r for r, c in Counter(results).most_common())
     rec.update(status="answered" if by != "timeout" else "defaulted", answer=choice,
                answered_by=by, answered_at=time.time(), outcome=outcome)
     storage.update_notification(nid, rec)

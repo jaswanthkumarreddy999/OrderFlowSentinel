@@ -69,7 +69,14 @@ async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = No
         recommendation=advice,
         yes=(f"let Sentinel try the {svc} step once more now", try_again),
         no=("keep the order on hold and tell the customer it is delayed", hold),
-        default="NO")]
+        default="NO",
+        # One outage, one question: later orders with the same error join it.
+        # Rejections are about each order (its address, its stock), so each asks alone.
+        group=(("outage", role_for(failure), svc, failure.error_code,
+                root_cause.suggested_action.value if root_cause else None)
+               if failure.failure_type == FailureType.API_ERROR else None),
+        group_title=(f"Decision needed: {{n}} orders on hold at {svc} ("
+                     + (failure.error_msg or "an error").replace("{", "(").replace("}", ")") + ")"))]
     return Resolution(
         order_id=oid, action=ResolutionAction.ESCALATE,
         description=(f"Needs a decision: {failure.error_msg}\n"

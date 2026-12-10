@@ -7,7 +7,7 @@
 | Stage 2 deliverable | Where |
 |---|---|
 | Architecture document | [docs/OrderFlow_Sentinel_Architecture_Document.docx](docs/OrderFlow_Sentinel_Architecture_Document.docx) |
-| Pitch deck (5 slides, 20 min) | [docs/OrderFlow_Sentinel_Pitch.pptx](docs/OrderFlow_Sentinel_Pitch.pptx), click-by-click script: [docs/OrderFlow_Sentinel_Pitch_Script.pdf](docs/OrderFlow_Sentinel_Pitch_Script.pdf) |
+| Pitch deck (5 slides, 20 min) | [docs/OrderFlow_Sentinel_Pitch.pptx](docs/OrderFlow_Sentinel_Pitch.pptx) |
 | Scenario guide (all 21, who gets what message) | [SCENARIOS.md](SCENARIOS.md) |
 | Working POC | `py run.py`, then http://localhost:3000 → *Scenarios* tab ([Running the Project](#running-the-project)) |
 | Documented code | [Project Structure](#project-structure); every module starts with a header comment; API reference at http://localhost:9000/docs while running |
@@ -217,7 +217,7 @@ Code: `sentinel/resolution/autonomy.py`, `sentinel/notify.py`, `sentinel/resolut
 | **LLM diagnosis** | Claude → Gemini → rules. See *AI Layer* below |
 | **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
 | **Acts like a human operator** | Three levels of autonomy, decided by risk: **fix it** (routine), **fix it, then inform** the owner (stock, appointments, small refunds or credit overages), or **ask first** (very risky: large refunds, big credit overrides, low AI confidence). Former "needs a person" cases now have a playbook: credit review, close duplicate, expedite a slow stage, rebook a late delivery (refund only if nothing can deliver it that week) |
-| **Clear YES/NO questions** | When a person is needed, Sentinel sends one message: what happened, its recommendation, "Reply YES to …", "Reply NO to …", and the safe default it applies if nobody answers by the deadline. Answered from the dashboard's **Inbox** tab or `POST /notifications/{id}/answer`, always with the operator key |
+| **Clear YES/NO questions** | When a person is needed, Sentinel sends one message: what happened, its recommendation, "Reply YES to …", "Reply NO to …", and the safe default it applies if nobody answers by the deadline. Answered from the dashboard's **Inbox** tab or `POST /notifications/{id}/answer`, always with the operator key. **One outage, one question:** while a question about an API error is waiting, more orders hit by the same error join it ("40 orders on hold at payment"), and one answer applies to all of them. Rejections and money decisions are about one order each, so they are asked one by one |
 | **Customers kept informed** | The customer gets a plain message whenever something changes (pincode corrected, installation slot moved, delivery rebooked, refunded, delayed, duplicate closed), ending with what, if anything, they need to do. Usually: nothing |
 | **Scenario walkthroughs** | A *Scenarios* tab with 21 real-world order problems, one for every injectable fault, including one error nobody planned for (it goes to a person as a YES/NO question) (wrong pincode, item sold out, no engineer for the install slot, payment timeout, charged-but-no-confirmation, flash-sale overload, missing confirmation SMS, credit limit, duplicate order, stuck activation, expired service login and more). Each can be sorted and filtered, explains what the customer sees, why it happens, what happens without Sentinel and what happens with it, and runs live: a real order goes through the pipeline and every step (detect, diagnose, policy, action, outcome) appears as it happens |
 | **Stock re-sourcing and rescheduling** | Out of stock at one warehouse → Sentinel reserves the item at another (before payment, so nothing is charged twice). No engineer for the booked slot → it rebooks the earliest slot within 48 hours and tells the customer. Anything outside those bounds goes to a person |
@@ -281,7 +281,16 @@ With the services running (`py run.py`), in a second terminal:
 ```powershell
 py -m evaluation.run_eval          # full suite: 22 scenarios, ~136 orders, ~4 min
 py -m evaluation.run_eval --quick  # half the orders
+py -m evaluation.stress_test       # several faults at once, up to 150 orders at once
 ```
+
+**Stress test** (`evaluation/stress_test.py`): four rounds with a fault on 3–5 services at
+the same time, 40–150 concurrent orders, scored the same way. Latest run (10 Dec 2026):
+every round 100% detection precision and recall, 100% correct diagnosis, 0 unsafe automatic
+actions, 0 double charges, no errors or stuck incidents; detection stays under 1 s at 150
+concurrent orders (mean 0.40 s); when Gemini hits its rate limit under load, the rule engine
+diagnoses instead, still correctly. A total payment outage with 40 orders produces **one**
+YES/NO question for the on-call engineer, and one YES sends all 40 through.
 
 Each scenario resets Sentinel, injects a fault — **persistent** (outage) or
 **flaky** (fires with a given probability, so retries can genuinely succeed) —
@@ -339,7 +348,7 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    121 unit tests, including an architecture guard
+├── tests/                    126 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
 └── docs/                     architecture document, pitch deck and script
     ├── architecture/         document source, diagram generator, screenshots

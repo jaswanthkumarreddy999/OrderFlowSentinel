@@ -65,14 +65,16 @@ def _key(order_id: str, service: str, ftype: str) -> tuple:
 
 def first_attempt_truths(truth_entries: List[dict]) -> Dict[tuple, dict]:
     """
-    Ground-truth failures, excluding ones produced while Sentinel itself was
-    retrying / resubmitting (those are consequences of recovery, not new
-    incidents). Keeps the earliest entry per (order, service, type).
+    One ground-truth failure per (order, service, type): the earliest.
+
+    A failure produced while Sentinel was retrying or resubmitting counts only if
+    it is NEW for that order: a recovery that gets the order further can hit a
+    different faulty service downstream (e.g. the address is fixed, then the
+    confirmation SMS fails), and that is a real failure Sentinel must catch. A
+    repeat of the failure being retried has the same key, so it is not counted twice.
     """
     out: Dict[tuple, dict] = {}
     for t in sorted(truth_entries, key=lambda e: e["onset"]):
-        if t.get("recovery_attempt"):
-            continue
         k = _key(t["order_id"], t["service"], t["kind"])
         out.setdefault(k, t)
     return out
