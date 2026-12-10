@@ -97,13 +97,33 @@ async def tell_customer(order_id: str, message: str, order_data: Optional[dict] 
     return rec["id"]
 
 
+SHOW_ORDERS = 12        # orders listed by name in a grouped question
+
+
+def _money(v: float) -> str:
+    return f"${v:,.2f}"
+
+
 def _approval_message(rec: dict) -> str:
     orders = rec.get("orders") or [rec.get("order_id")]
     n = len(orders)
     all_ = f" (all {n} orders)" if n > 1 else ""
-    shown = ", ".join(orders[:12]) + (f" and {n - 12} more" if n > 12 else "")
-    return (f"What happened: {rec['what_happened']}\n"
-            + (f"Orders on hold ({n}): {shown}\n" if n > 1 else "")
+    details = rec.get("details") or {}
+    if n == 1:
+        listed = ""
+    elif details:                       # one line per order: its amount, its reason
+        listed = f"Orders ({n}):\n" + "".join(
+            f"  - {o}: {details.get(o) or ''}\n" for o in orders[:SHOW_ORDERS])
+        listed += f"  - and {n - SHOW_ORDERS} more\n" if n > SHOW_ORDERS else ""
+    else:
+        listed = (f"Orders on hold ({n}): " + ", ".join(orders[:SHOW_ORDERS])
+                  + (f" and {n - SHOW_ORDERS} more" if n > SHOW_ORDERS else "") + "\n")
+    if n > 1 and rec.get("amounts"):
+        listed += f"Total: {_money(sum(rec['amounts'].values()))}\n"
+    happened = rec.get("group_what_happened") if n > 1 and rec.get("group_what_happened") \
+        else rec["what_happened"]
+    return (f"What happened: {happened}\n"
+            + listed
             + f"Sentinel recommends: {rec['recommendation']}\n"
             f"Reply YES to {rec['choices']['YES']}{all_}.\n"
             f"Reply NO to {rec['choices']['NO']}{all_}.\n"
@@ -119,17 +139,22 @@ def _waiting_group(group: list) -> Optional[dict]:
 def ask(role: str, order_id: Optional[str], title: str, what_happened: str,
         recommendation: str, yes: tuple, no: tuple, default: str = "NO",
         timeout_s: Optional[float] = None, group: Optional[tuple] = None,
-        group_title: Optional[str] = None) -> int:
+        group_title: Optional[str] = None, detail: Optional[str] = None,
+        amount: Optional[float] = None, group_what_happened: Optional[str] = None) -> int:
     """
     Ask one person one clear question. `yes` and `no` are (what it does, handler):
     the handler is an async function run when that answer arrives and returns a
     short result. If nobody answers in time, `default` ("YES" or "NO") is applied;
     it should always be the safe choice.
 
-    `group` marks questions about the same problem (e.g. one outage). While such a
-    question is waiting, a new order with the same group joins it instead of
-    asking again; the answer then applies to every order in it. `group_title`
-    is its title once it covers several orders, with {n} for the count.
+    `group` marks questions of the same kind (one outage, credit overages, refunds,
+    rejected addresses). While such a question is waiting, a new order with the
+    same group joins it instead of asking again; the answer then applies to every
+    order in it. `group_title` is its title once it covers several orders, with {n}
+    for the count and {total} for the sum of the amounts. `detail` is this order's
+    line in the list (its amount, its reason) and `amount` the money it involves,
+    so the person sees exactly what one answer approves. `group_what_happened`
+    replaces `what_happened` (which is about one order) once there are several.
     """
     key = list(group) if group is not None else None
     if key is not None:
@@ -139,8 +164,13 @@ def ask(role: str, order_id: Optional[str], title: str, what_happened: str,
                 rec["orders"].append(order_id)
                 _handlers[rec["id"]]["YES"].append(yes[1])
                 _handlers[rec["id"]]["NO"].append(no[1])
+                if detail is not None:
+                    rec.setdefault("details", {})[order_id] = detail
+                if amount is not None:
+                    rec.setdefault("amounts", {})[order_id] = round(amount, 2)
                 if rec.get("group_title"):
-                    rec["title"] = rec["group_title"].format(n=len(rec["orders"]))
+                    rec["title"] = rec["group_title"].format(
+                        n=len(rec["orders"]), total=_money(sum((rec.get("amounts") or {}).values())))
                 rec["message"] = _approval_message(rec)
                 storage.update_notification(rec["id"], rec)
                 storage.audit("sentinel", "approval_grouped", order_id, audience=role,
@@ -150,7 +180,10 @@ def ask(role: str, order_id: Optional[str], title: str, what_happened: str,
     rec = _new("approval", role, order_id, title, "", status="waiting",
                choices={"YES": yes[0], "NO": no[0]}, default=default, deadline=deadline,
                recommendation=recommendation, what_happened=what_happened,
-               orders=[order_id], group=key, group_title=group_title)
+               orders=[order_id], group=key, group_title=group_title,
+               group_what_happened=group_what_happened,
+               details={order_id: detail} if detail is not None else {},
+               amounts={order_id: round(amount, 2)} if amount is not None else {})
     rec["message"] = _approval_message(rec)
     rec = _save(rec)
     _handlers[rec["id"]] = {"YES": [yes[1]], "NO": [no[1]]}

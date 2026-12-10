@@ -25,6 +25,11 @@ def role_for(failure: DetectedFailure) -> str:
             "oms": "order_desk"}.get(failure.service, "ops_lead")
 
 
+
+def _braces(text: str) -> str:
+    """Make text safe to put inside a str.format template."""
+    return text.replace("{", "(").replace("}", ")")
+
 async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = None,
                   order_data: Optional[dict] = None, why: str = "") -> Resolution:
     oid, svc = failure.order_id, failure.service
@@ -62,6 +67,7 @@ async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = No
         advice = f"{root_cause.suggested_action.value} ({root_cause.confidence:.0%} sure)"
     else:
         advice = "try once more"
+    outage = failure.failure_type == FailureType.API_ERROR
     ids = [notify.ask(
         role_for(failure), oid, f"Decision needed: order {oid} at {svc}",
         what_happened=(f"{failure.error_msg or 'The order failed'} Diagnosis: {cause}"
@@ -70,13 +76,18 @@ async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = No
         yes=(f"let Sentinel try the {svc} step once more now", try_again),
         no=("keep the order on hold and tell the customer it is delayed", hold),
         default="NO",
-        # One outage, one question: later orders with the same error join it.
-        # Rejections are about each order (its address, its stock), so each asks alone.
-        group=(("outage", role_for(failure), svc, failure.error_code,
-                root_cause.suggested_action.value if root_cause else None)
-               if failure.failure_type == FailureType.API_ERROR else None),
+        # One problem, one question: later orders with the same error at the same
+        # service join it. A rejection's reason differs per order (its address, its
+        # stock), so each order's own reason is listed in the question.
+        group=(("outage" if outage else "rejection", role_for(failure), svc,
+                failure.error_code, root_cause.suggested_action.value if root_cause else None)),
         group_title=(f"Decision needed: {{n}} orders on hold at {svc} ("
-                     + (failure.error_msg or "an error").replace("{", "(").replace("}", ")") + ")"))]
+                     + _braces(failure.error_msg or "an error") + ")" if outage
+                     else f"Decision needed: {{n}} orders rejected at {svc}"),
+        group_what_happened=(None if outage else
+                             f"{svc.capitalize()} rejected these orders and Sentinel has no safe "
+                             f"automatic fix left for them. Each order's reason is listed below."),
+        detail=None if outage else (failure.error_msg or "rejected"))]
     return Resolution(
         order_id=oid, action=ResolutionAction.ESCALATE,
         description=(f"Needs a decision: {failure.error_msg}\n"

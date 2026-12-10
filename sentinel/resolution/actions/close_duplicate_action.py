@@ -84,7 +84,12 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
         recommendation="resubmit: without an earlier copy, it is probably a genuine order",
         yes=("resubmit it as a new order", resubmit),
         no=("keep it cancelled and tell the customer", keep_cancelled),
-        default="NO")]
+        default="NO",
+        group=("duplicate", "order_desk"),
+        group_title="Resubmit {n} orders flagged as duplicates?",
+        group_what_happened=("Order management rejected these orders as duplicates, but Sentinel "
+                             "cannot find an earlier identical order for any of them."),
+        detail=f"customer {(order_data or {}).get('customer_id', 'unknown')}")]
     return Resolution(order_id=oid, action=ResolutionAction.CLOSE_DUPLICATE,
                       description=(f"Duplicate submission: {failure.error_msg}\n"
                                    f"  No earlier identical order found, so the order desk was "

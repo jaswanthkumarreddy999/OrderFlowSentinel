@@ -83,9 +83,19 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
                        f"${limit:.2f}. Sentinel did not approve it because {why}."),
         recommendation=("approve: the customer has a clean order history"
                         if history else "decline: no earlier order history to rely on"),
-        yes=(f"approve ${total:.2f} for this order and complete it", approve),
+        yes=("approve the charge and complete the order", approve),
         no=("decline it and tell the customer how to pay another way", decline),
-        default="NO"))
+        default="NO",
+        # Several overages waiting at once become one list for Finance, every order's
+        # amount shown, split by whether Sentinel recommends approving them
+        group=("credit_overage", "finance", bool(history)),
+        group_title=("Approve credit overages for {n} orders ({total} in all)?" if history
+                     else "Approve credit overages for {n} orders without order history ({total} in all)?"),
+        group_what_happened=("These orders are above their customers' credit limits. Sentinel did "
+                             "not approve them alone because each is over the automatic limit "
+                             "or the customer has no earlier orders."),
+        detail=f"{cust}, ${total:.2f} against a ${limit:.2f} limit (${total - limit:.2f} over)",
+        amount=total))
     ids.append(await notify.tell_customer(
         oid, f"Thanks for your order {oid}. We are confirming your payment and will update you "
              f"shortly. No action is needed from you.", order_data))

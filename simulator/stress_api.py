@@ -26,7 +26,10 @@ CLEAN = ["12 MG Road, Mumbai 400001", "45 Connaught Place, Delhi 110001",
 WRONG_PINCODE = ["123 Main St, Nellore, 400001", "9 Temple Road, Tirupati, 110001",
                  "5 Station Road, Vijayawada, 560001"]
 PRODUCTS = ["PROD_001", "PROD_002", "PROD_003"]
-CUSTOMERS = ["CUST_001", "CUST_002", "CUST_003"]
+# Every order gets its own customer (CUST_004-999, all with high credit limits):
+# the same customer ordering the same product twice within minutes is what
+# Sentinel treats as a duplicate submission, so shared customers would fake those.
+FIRST_CUSTOMER, LAST_CUSTOMER = 4, 999
 # Faults the random mode draws from by default: the ones Sentinel can work on
 # without waiting minutes (no slow-stage faults) or needing a set-up first order
 DEFAULT_POOL = ["payment_504", "payment_500", "payment_401", "payment_lost_response",
@@ -87,12 +90,20 @@ def plan_wave(cfg: StressConfig, rng: random.Random) -> List[dict]:
     return list(picked.values())
 
 
+def customer_for(run_id: str, index: int) -> str:
+    """A different customer for each order of a run (up to 996 orders)."""
+    span = LAST_CUSTOMER - FIRST_CUSTOMER + 1
+    start = int(run_id) % span if run_id.isdigit() else 0
+    return f"CUST_{FIRST_CUSTOMER + (start + index) % span:03d}"
+
+
 def wave_orders(run_id: str, w: int, n: int, cfg: StressConfig, rng: random.Random) -> List[dict]:
     out = []
     for i in range(n):
         bad = rng.random() * 100 < cfg.wrong_pincode_pct
         out.append({"order_id": f"LAB{run_id}-W{w:02d}-{i:03d}",
-                    "customer_id": CUSTOMERS[i % 3], "product_id": PRODUCTS[(i + w) % 3],
+                    "customer_id": customer_for(run_id, (w - 1) * cfg.per_wave + i),
+                    "product_id": PRODUCTS[(i + w) % 3],
                     "quantity": 1, "address": rng.choice(WRONG_PINCODE if bad else CLEAN)})
     return out
 
@@ -219,7 +230,7 @@ async def stop():
 
 
 def wave_stats(wave: dict, incidents: List[dict], truth: List[dict], activated: set,
-               seen_questions: set) -> dict:
+               seen_questions: set, approvals: Optional[set] = None) -> dict:
     """How Sentinel did on one wave, scored against the services' own failure log."""
     ids = set(wave["orders"])
     inc = [i for i in incidents if i["failure"]["order_id"] in ids]
@@ -229,8 +240,11 @@ def wave_stats(wave: dict, incidents: List[dict], truth: List[dict], activated: 
     handle = [i["resolution"]["timestamp"] - i["failure"]["detected_at"] for i in inc
               if (i.get("resolution") or {}).get("timestamp") and i["failure"].get("detected_at")]
     diag = [i["diagnosis_s"] for i in inc if i.get("diagnosis_s") is not None]
+    # The YES/NO questions these orders are waiting on (not the customer messages
+    # sent alongside); a grouped question counts once however many orders it holds
     questions = {n for i in inc if (i.get("resolution") or {}).get("level") == "ask"
-                 for n in i["resolution"].get("notifications") or []}
+                 for n in i["resolution"].get("notifications") or []
+                 if approvals is None or n in approvals}
     new_q = questions - seen_questions
     seen_questions |= questions
     ai_calls = sum(1 for r in rcs if r.get("source") not in (None, "rules")
@@ -261,13 +275,16 @@ def wave_stats(wave: dict, incidents: List[dict], truth: List[dict], activated: 
 async def status():
     if not _run.get("id"):
         return {"running": False, "waves": []}
-    incidents, truth, activated, dup = [], [], set(), []
+    incidents, truth, activated, dup, approvals = [], [], set(), [], set()
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
             incidents = (await client.get(f"{SENTINEL_URL}/dashboard/incidents",
                                           params={"limit": 5000})).json()["incidents"]
             activated = {o["order_id"] for o in (await client.get(
                 f"{SENTINEL_URL}/dashboard/orders")).json()["orders"] if o.get("activated")}
+            approvals = {n["id"] for n in (await client.get(
+                f"{SENTINEL_URL}/notifications", params={"limit": 5000})).json()["notifications"]
+                if n.get("kind") == "approval"}
         except Exception:
             pass
         for svc in FAULTABLE_SERVICES + ["inventory_fallback"]:
@@ -280,7 +297,7 @@ async def status():
         except Exception:
             pass
     seen: set = set()
-    waves = [wave_stats(w, incidents, truth, activated, seen) for w in _run["waves"]]
+    waves = [wave_stats(w, incidents, truth, activated, seen, approvals) for w in _run["waves"]]
     mine = {o for w in _run["waves"] for o in w["orders"]}
     tot = {k: sum((w[k] or 0) for w in waves) for k in
            ("orders", "completed", "failures", "caught", "fixed", "asked", "new_questions",

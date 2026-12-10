@@ -57,9 +57,28 @@ what Sentinel really did.
 Approve a credit overage of $300.00?
 What happened: Order ORD-123 from CUST_001 costs $900.00, but the credit limit is $600.00 ...
 Sentinel recommends: approve: the customer has a clean order history
-Reply YES to approve $900.00 for this order and complete it.
+Reply YES to approve the charge and complete the order.
 Reply NO to decline it and tell the customer how to pay another way.
 No answer by 14:35? Sentinel will decline it and tell the customer how to pay another way.
+```
+
+**Several at once become one question.** While a question is waiting, more orders with
+the same kind of problem join it instead of asking again: the same error at the same
+service, credit overages (split by whether Sentinel recommends approving), refunds, or
+duplicates. The question lists every order with its own detail and, for money, the total,
+so the person sees exactly what one answer covers:
+
+```
+Approve credit overages for 12 orders ($3,749.88 in all)?
+What happened: These orders are above their customers' credit limits. ...
+Orders (12):
+  - ORD-101: CUST_001, $149.99 against a $100.00 limit ($49.99 over)
+  - ORD-102: CUST_002, $599.99 against a $100.00 limit ($499.99 over)
+  ...
+Total: $3,749.88
+Sentinel recommends: approve: the customer has a clean order history
+Reply YES to approve the charge and complete the order (all 12 orders).
+Reply NO to decline it and tell the customer how to pay another way (all 12 orders).
 ```
 
 ### Two safety rules that apply everywhere

@@ -52,18 +52,18 @@ def _incident(oid, *, source="gemini", cached=False, success=True, level="auto",
 def test_wave_stats_counts_ai_calls_reuse_and_one_question_per_outage():
     wave = {"n": 1, "faults": [], "orders": ["A", "B", "C"], "settled": 1}
     incidents = [_incident("A", diag=1.2), _incident("B", cached=True, diag=0.1),
-                 _incident("C", cached=True, level="ask", success=False, notes=[7], diag=0.1)]
+                 _incident("C", cached=True, level="ask", success=False, notes=[7, 8], diag=0.1)]
     truth = [{"order_id": o, "service": "payment", "kind": "api_error", "code": 504,
               "reason": "x", "onset": 99.0, "recovery_attempt": False, "injected": True}
              for o in "ABC"]
     seen = set()
-    w = wave_stats(wave, incidents, truth, {"A", "B"}, seen)
+    w = wave_stats(wave, incidents, truth, {"A", "B"}, seen, approvals={7})   # 8: a customer message
     assert (w["failures"], w["caught"], w["completed"]) == (3, 3, 2)
     assert (w["ai_calls"], w["reused"], w["rules"]) == (1, 2, 0)
     assert (w["fixed"], w["asked"], w["new_questions"], w["skipped_retries"]) == (2, 1, 1, 1)
     assert w["diagnosis_ms"] == 467 and w["handle_s"] == 2.0
     # The same question in the next wave is not a new one
-    again = wave_stats({**wave, "n": 2}, incidents, truth, {"A", "B"}, seen)
+    again = wave_stats({**wave, "n": 2}, incidents, truth, {"A", "B"}, seen, approvals={7})
     assert again["new_questions"] == 0
 
 
@@ -95,3 +95,12 @@ def test_orders_failing_together_share_one_ai_diagnosis(monkeypatch):
     assert sum(rc.cached for rc in rcs) == 7
     assert all(rc.suggested_action == rcs[0].suggested_action for rc in rcs)
     llm_root_cause.forget_recent()
+
+
+def test_every_stress_order_has_its_own_customer_with_a_high_credit_limit():
+    from simulator.services.payment_service import CREDIT_LIMITS
+    cfg = StressConfig(orders=500, per_wave=50)
+    customers = [o["customer_id"] for w in range(1, 11)
+                 for o in wave_orders("105233", w, 50, cfg, random.Random(w))]
+    assert len(set(customers)) == 500                      # no two look like duplicates
+    assert all(CREDIT_LIMITS[c] > 10_000 for c in customers)

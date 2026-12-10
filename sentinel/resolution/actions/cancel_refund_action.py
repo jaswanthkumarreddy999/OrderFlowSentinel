@@ -103,9 +103,14 @@ async def execute(failure: DetectedFailure, order_data: dict) -> Resolution:
         "finance", oid, f"Refund ${amount:.2f} for an order we cannot deliver?",
         what_happened=f"Order {oid} cannot be delivered: {reason}. The customer has paid ${amount:.2f}.",
         recommendation="approve: the order cannot be delivered on time, and a quick refund keeps the customer",
-        yes=(f"refund ${amount:.2f}, release the stock and cancel the order", approve),
+        yes=("refund the customer, release the stock and cancel the order", approve),
         no=("keep the order on hold and hand it to the operations lead", hold),
-        default="NO"),
+        default="NO",
+        group=("refund", "finance"),
+        group_title="Refund {n} orders we cannot deliver ({total} in all)?",
+        group_what_happened=("These orders cannot be delivered and their customers have paid. "
+                             "Each refund is above the automatic limit."),
+        detail=f"${amount:.2f}, {reason}", amount=amount),
         await notify.tell_customer(
             oid, f"Your order {oid} is delayed: we are arranging delivery and will update you "
                  f"shortly. No action is needed from you.", order_data)]

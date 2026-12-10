@@ -72,8 +72,10 @@ async def refund(payload: RefundPayload):
                       "amount": charged, "reason": payload.reason})
     return {"status": "ok", "replayed": False, **entry}
 
-# High credit limits so orders only fail when a fault is deliberately injected
-CREDIT_LIMITS = {"CUST_001": 99999.0, "CUST_002": 99999.0, "CUST_003": 99999.0}
+# High credit limits so orders only fail when a fault is deliberately injected.
+# CUST_001-003 are the demo's customers; the rest are the Stress Test's, which
+# gives every order its own customer so no two orders look like duplicates.
+CREDIT_LIMITS = {f"CUST_{i:03d}": 99999.0 for i in range(1, 1000)}
 # Limit applied when the "credit" fault is injected (a customer on a low limit)
 LOW_CREDIT_LIMIT = 100.0
 
