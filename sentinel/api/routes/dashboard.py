@@ -9,6 +9,7 @@ from sentinel import llm, storage
 from sentinel.analysis.clustering import cluster
 from sentinel.detection.stage_watcher import watcher
 from sentinel.feedback.feedback_store import feedback_store
+from sentinel.impact import business_impact
 from sentinel.resolution.policy_engine import policy_engine
 from sentinel.state import state
 from sentinel.telemetry.collector import collector
@@ -58,6 +59,15 @@ async def get_metrics():
         "llm":               llm.status(),
         "storage":           storage.stats(),
     }
+
+
+@router.get("/dashboard/impact")
+async def get_impact():
+    """Business impact: orders and value recovered, SLA breaches avoided (see sentinel/impact.py)."""
+    ids = collector.get_all_order_ids()
+    return business_impact({oid: collector.get_order_events(oid) for oid in ids},
+                           list(state.incidents),
+                           {oid: state.order_data.get(oid, {}).get("order_value") for oid in ids})
 
 
 @router.get("/dashboard/failures")
@@ -122,6 +132,7 @@ async def get_feedback():
         "recent": feedback_store.get_recent(20),
         "total_resolved": feedback_store.total_resolved(),
         "total_escalated": feedback_store.total_escalated(),
+        "learning": feedback_store.learning(),
     }
 
 

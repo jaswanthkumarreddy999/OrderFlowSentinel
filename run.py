@@ -172,6 +172,12 @@ if __name__ == "__main__":
     if "--no-browser" not in sys.argv:
         webbrowser.open(DASHBOARD_URL)
 
+    try:
+        sys.path.insert(0, BASE)
+        from sentinel.config import operator_key
+        print(f"\n   Operator key (the dashboard asks for it once): {operator_key()}")
+    except Exception:
+        pass
     print("\n   Press Ctrl+C to stop everything\n")
 
     # Keep running

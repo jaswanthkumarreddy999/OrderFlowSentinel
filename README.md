@@ -93,9 +93,30 @@ retries; the shared key turns that retry into a replay. The evaluation counts or
 charged more than once straight from the payment ledger (`GET :8004/ledger`).
 
 ### USP 04 — Feedback Loop
-Every resolution outcome (success or failure) is recorded. The feedback store tracks
-success rates per action type and shows them on the dashboard. Today it records and reports;
-feeding those outcomes back into the choice of action is the first Stage 3 item.
+Every resolution outcome (success or failure) is recorded, and Sentinel **learns** from it.
+For fixes that only work when the other service is healthy (retry, reroute, token refresh) it
+tracks every try per error (service + failure type + error code). When the same fix fails
+**three times in a row** for the same error, Sentinel stops running it automatically: the next
+orders go straight to one YES/NO question instead of each waiting on retries, and the
+operations lead is told once. It trusts the fix again as soon as a person-approved try works,
+or after 30 minutes. A fix that failed because of one bad order (an address, a credit limit)
+is not learned from. The **Feedback Loop** tab shows what Sentinel has learned
+(`GET /dashboard/feedback` → `learning`).
+
+### Business impact
+The use case measures success in **recovered-order value** and **SLA-breach reduction**. The
+Overview tab shows both live (`GET /dashboard/impact`), and the evaluation reports them: an
+order is *at risk* when a failed call or a rejection stopped it before activation; without
+Sentinel it waits for manual triage and misses its end-to-end SLA (the sum of the stage
+limits, 34 s). Latest run: **62 of 83** stopped orders recovered, **₹20,249** of ₹26,999,
+and SLA breaches **83 → 21** (74.7% fewer). See `sentinel/impact.py`.
+
+### Operator access
+Every operator action (answering YES/NO, approve / resolve / reject, reset, delete) needs the
+`X-Operator-Key` header. Set `SENTINEL_OPERATOR_KEY`, or Sentinel generates a key on first
+start in `data/operator_key` (never committed); `run.py` prints it and the dashboard asks for
+it once per browser. Only the dashboard may call Sentinel from a browser (CORS); add a hosted
+dashboard with `SENTINEL_ALLOWED_ORIGINS`.
 
 ---
 
@@ -196,7 +217,7 @@ Code: `sentinel/resolution/autonomy.py`, `sentinel/notify.py`, `sentinel/resolut
 | **LLM diagnosis** | Claude → Gemini → rules. See *AI Layer* below |
 | **Token refresh** | On an HTTP 401 (expired token), Sentinel fetches a fresh token from the identity provider and retries |
 | **Acts like a human operator** | Three levels of autonomy, decided by risk: **fix it** (routine), **fix it, then inform** the owner (stock, appointments, small refunds or credit overages), or **ask first** (very risky: large refunds, big credit overrides, low AI confidence). Former "needs a person" cases now have a playbook: credit review, close duplicate, expedite a slow stage, rebook a late delivery (refund only if nothing can deliver it that week) |
-| **Clear YES/NO questions** | When a person is needed, Sentinel sends one message: what happened, its recommendation, "Reply YES to …", "Reply NO to …", and the safe default it applies if nobody answers by the deadline. Answered from the dashboard's **Inbox** tab or `POST /notifications/{id}/answer`. Set `SENTINEL_OPERATOR_KEY` to require a key |
+| **Clear YES/NO questions** | When a person is needed, Sentinel sends one message: what happened, its recommendation, "Reply YES to …", "Reply NO to …", and the safe default it applies if nobody answers by the deadline. Answered from the dashboard's **Inbox** tab or `POST /notifications/{id}/answer`, always with the operator key |
 | **Customers kept informed** | The customer gets a plain message whenever something changes (pincode corrected, installation slot moved, delivery rebooked, refunded, delayed, duplicate closed), ending with what, if anything, they need to do. Usually: nothing |
 | **Scenario walkthroughs** | A *Scenarios* tab with 21 real-world order problems, one for every injectable fault, including one error nobody planned for (it goes to a person as a YES/NO question) (wrong pincode, item sold out, no engineer for the install slot, payment timeout, charged-but-no-confirmation, flash-sale overload, missing confirmation SMS, credit limit, duplicate order, stuck activation, expired service login and more). Each can be sorted and filtered, explains what the customer sees, why it happens, what happens without Sentinel and what happens with it, and runs live: a real order goes through the pipeline and every step (detect, diagnose, policy, action, outcome) appears as it happens |
 | **Stock re-sourcing and rescheduling** | Out of stock at one warehouse → Sentinel reserves the item at another (before payment, so nothing is charged twice). No engineer for the booked slot → it rebooks the earliest slot within 48 hours and tells the customer. Anything outside those bounds goes to a person |
@@ -318,7 +339,7 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    108 unit tests, including an architecture guard
+├── tests/                    121 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
 └── docs/                     architecture document, pitch deck and script
     ├── architecture/         document source, diagram generator, screenshots
@@ -404,13 +425,14 @@ The principle does not change in Stage 3: **the AI recommends, the policy engine
 A fully autonomous agent was considered and rejected (architecture document, section 7),
 because it gives no hard guarantee against a harmful action on money or stock.
 
-1. **Learn from outcomes.** Feed which fixes worked, per failure signature, back into the
-   diagnosis and the policy: an action that keeps failing stops running automatically.
+1. **Learn more from outcomes.** Done in Stage 2: a fix that keeps failing for one error stops
+   running automatically. Next: choose among fixes by their past success per error, and find
+   similar past incidents (embeddings) to explain new ones.
 2. **Harder tests.** Overlapping faults, noisy traffic and public microservice trace datasets,
    not one injected fault at a time.
 3. **Production plumbing.** An event broker between services and Sentinel, PostgreSQL in
    place of SQLite, more than one node.
-4. **Enterprise access.** SSO with operator roles; a restricted CORS origin list.
+4. **Enterprise access.** SSO with operator roles (the key and CORS allow-list are done).
 5. **Real integrations.** An actual OMS, courier and payment APIs, through the same
    telemetry contract and the services' own endpoints.
 6. **Resilience.** Circuit breakers with queued replay after an outage, ledgers for every

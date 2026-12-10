@@ -6,7 +6,7 @@ import time
 import httpx
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
-from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
+from simulator.config import PRODUCT_PRICES, SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
     emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token
 )
@@ -72,7 +72,6 @@ async def refund(payload: RefundPayload):
                       "amount": charged, "reason": payload.reason})
     return {"status": "ok", "replayed": False, **entry}
 
-PRODUCT_PRICES = {"PROD_001": 299.99, "PROD_002": 149.99, "PROD_003": 599.99}
 # High credit limits so orders only fail when a fault is deliberately injected
 CREDIT_LIMITS = {"CUST_001": 99999.0, "CUST_002": 99999.0, "CUST_003": 99999.0}
 # Limit applied when the "credit" fault is injected (a customer on a low limit)

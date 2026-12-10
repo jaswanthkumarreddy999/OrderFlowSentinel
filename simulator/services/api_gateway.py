@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
-from simulator.config import SERVICE_URLS
+from simulator.config import PRODUCT_PRICES, SERVICE_URLS
 from simulator.services.common import emit_event
 
 # End-to-end budget for the whole pipeline. Generous on purpose: per-stage SLA
@@ -51,7 +51,8 @@ async def place_order(req: OrderRequest):
         "customer_id": req.customer_id,
         "product_id": req.product_id,
         "quantity": req.quantity,
-        "address": req.address
+        "address": req.address,
+        "amount": round(PRODUCT_PRICES.get(req.product_id, 100.0) * req.quantity, 2),
     })
 
     payload = {

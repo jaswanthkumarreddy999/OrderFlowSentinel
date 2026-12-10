@@ -20,6 +20,7 @@ evaluation/results/*
 !evaluation/results/latest.md
 data/*.db
 data/*.db-*
+data/operator_key
 
 # Virtusa-provided materials are confidential ("for Virtusa/client use only")
 # — keep them local, never push them to GitHub. Our own deck stays tracked.

@@ -30,9 +30,10 @@ import httpx
 from evaluation.scoring import score, FAILURE_TYPES
 from simulator.config import SERVICE_URLS, SENTINEL_URL, INJECTOR_URL
 
-# Only needed when Sentinel requires an operator key
-OPERATOR_HEADERS = ({"X-Operator-Key": os.environ["SENTINEL_OPERATOR_KEY"]}
-                    if os.environ.get("SENTINEL_OPERATOR_KEY") else {})
+from sentinel.config import operator_key
+
+# Resetting Sentinel between scenarios is an operator action
+OPERATOR_HEADERS = {"X-Operator-Key": operator_key()}
 
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 
@@ -173,6 +174,7 @@ async def run_scenario(client, name, fault, rate, n, addresses, seed):
     order_summ = (await _get(client, f"{SENTINEL_URL}/dashboard/orders"))["orders"]
     warnings = (await _get(client, f"{SENTINEL_URL}/dashboard/warnings?limit=500"))["warnings"]
     ledger = await _get(client, f"{SERVICE_URLS['payment']}/ledger")
+    impact = await _get(client, f"{SENTINEL_URL}/dashboard/impact")
 
     ids = {o["order_id"] for o in orders}
     charged = {o: n for o, n in ledger["charges_per_order"].items() if o in ids}
@@ -188,7 +190,19 @@ async def run_scenario(client, name, fault, rate, n, addresses, seed):
         "truth": truth, "incidents": incidents, "warnings": warnings,
         "orders_charged": len(charged), "duplicate_charged": duplicate_charged,
         "score": score(truth, incidents, warnings),
+        "impact": impact,
     }
+
+
+def sum_impact(parts: list) -> dict:
+    keys = ("orders_at_risk", "orders_recovered", "recovered_after_a_yes", "value_at_risk",
+            "value_recovered", "breaches_without_sentinel", "breaches_with_sentinel",
+            "breaches_avoided")
+    out = {k: round(sum(p[k] for p in parts), 2) for k in keys}
+    out["order_sla_s"] = parts[0]["order_sla_s"] if parts else None
+    out["breach_reduction_pct"] = (round(out["breaches_avoided"] / out["orders_at_risk"] * 100, 1)
+                                   if out["orders_at_risk"] else None)
+    return out
 
 
 def _fmt(v, suffix=""):
@@ -233,6 +247,14 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
         f"{o['early_warning']['delays']}), mean lead time {_fmt(o['early_warning']['mean_lead_s'], 's')} |",
         f"| MTTR for auto-recovered (mean / median) | {_fmt(o['mttr'] and o['mttr']['mean_s'], 's')} / "
         f"{_fmt(o['mttr'] and o['mttr']['median_s'], 's')} |",
+        f"| Orders stopped by a failure, then recovered | {meta['impact']['orders_recovered']}/"
+        f"{meta['impact']['orders_at_risk']} ({meta['impact']['recovered_after_a_yes']} after a person's YES) |",
+        f"| Recovered-order value | ₹{meta['impact']['value_recovered']:,.2f} of "
+        f"₹{meta['impact']['value_at_risk']:,.2f} at risk |",
+        f"| SLA breaches: without Sentinel → with Sentinel | {meta['impact']['breaches_without_sentinel']} → "
+        f"{meta['impact']['breaches_with_sentinel']} "
+        f"({_fmt(meta['impact']['breach_reduction_pct'], '%')} fewer; order SLA "
+        f"{meta['impact']['order_sla_s']}s end to end) |",
         "",
         "## Detection by failure type",
         "",
@@ -285,6 +307,11 @@ def render_markdown(overall: dict, runs: list, meta: dict) -> str:
         "correctly ends in escalation once retries are exhausted.",
         "- Flaky scenarios inject the fault with the given probability per request, so "
         "retries can genuinely succeed.",
+        "- *Business impact* (sentinel/impact.py): an order is at risk when a failed call or a "
+        "rejection stopped it before activation (SLA delays and duplicate submissions excluded). "
+        "Without Sentinel such an order waits for manual triage, so every one misses its SLA; "
+        "with Sentinel only those not activated within the end-to-end SLA (the sum of the stage "
+        "limits) count as breaches. Value = the order's price as placed.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -308,6 +335,11 @@ def print_summary(overall: dict, runs: list, meta: dict):
         print(f"  MTTD mean / median           : {o['mttd']['mean_s']}s / {o['mttd']['median_s']}s")
     if o["mttr"]:
         print(f"  MTTR mean / median           : {o['mttr']['mean_s']}s / {o['mttr']['median_s']}s")
+    im = meta["impact"]
+    print(f"  Orders recovered / at risk   : {im['orders_recovered']}/{im['orders_at_risk']}, "
+          f"₹{im['value_recovered']:,.2f} of ₹{im['value_at_risk']:,.2f}")
+    print(f"  SLA breaches without → with  : {im['breaches_without_sentinel']} → "
+          f"{im['breaches_with_sentinel']} ({_fmt(im['breach_reduction_pct'], '%')} fewer)")
     ew = o["early_warning"]
     print(f"  SLA breaches predicted early : {_fmt(ew['predicted_pct'], '%')} ({ew['predicted']}/{ew['delays']})"
           f", mean lead {_fmt(ew['mean_lead_s'], 's')}")
@@ -363,6 +395,7 @@ async def main():
         "llm": llm_status,
         "orders_charged": sum(r["orders_charged"] for r in runs),
         "duplicate_charged": [o for r in runs for o in r["duplicate_charged"]],
+        "impact": sum_impact([r["impact"] for r in runs]),
     }
     print_summary(overall, runs, meta)
 

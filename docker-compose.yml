@@ -18,7 +18,8 @@ services:
       - GEMINI_API_KEY
       - GEMINI_API_KEYS
       - ANTHROPIC_API_KEY
-      - SENTINEL_OPERATOR_KEY        # optional: set it to require an operator key
+      - SENTINEL_OPERATOR_KEY        # optional: otherwise one is generated in data/operator_key
+      - SENTINEL_ALLOWED_ORIGINS     # optional: a hosted dashboard's address, for CORS
       - SENTINEL_LLM=${SENTINEL_LLM:-auto}
     volumes:
       - ./data:/app/data       # incidents + audit trail survive restarts

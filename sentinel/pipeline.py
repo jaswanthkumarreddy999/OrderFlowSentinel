@@ -46,6 +46,8 @@ async def ingest(event: OrderEvent):
             cache[k] = getattr(event, k)
     if event.event == "order_initiated":
         state.metrics["total_orders"] += 1
+        if event.amount is not None:
+            cache["order_value"] = event.amount
 
     order_events = collector.get_order_events(event.order_id)
     failure = detector.inspect(event, order_events)
@@ -93,6 +95,14 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
     incident["policy"] = {"action": rc.suggested_action.value, "auto_allowed": policy["auto_allowed"],
                           "level": policy.get("level", "auto"),
                           "reason": policy["policy_reason"], "policy_id": policy["policy_id"]}
+    learned = policy["auto_allowed"] and feedback_store.demoted(
+        failure.service, failure.failure_type, failure.error_code, rc.suggested_action)
+    if learned:              # the learning loop overrides the static policy (see feedback_store)
+        incident["policy"].update(auto_allowed=False, level="ask", reason=learned["reason"],
+                                  policy_id="learned")
+        storage.audit("feedback_loop", "auto_fix_stopped", failure.order_id,
+                      action=rc.suggested_action.value, reason=learned["reason"],
+                      failures=learned["failures"], orders=learned["orders"])
     _page_on_outage(failure)
 
     order_data = state.order_data.get(failure.order_id, {"order_id": failure.order_id})
@@ -187,8 +197,7 @@ def reset_all():
     state.clear()
     collector._events.clear()
     collector._all_events.clear()
-    feedback_store._records.clear()
-    feedback_store._stats.clear()
+    feedback_store.clear()
     watcher.reset()
     storage.clear_incidents()
     notify.clear()

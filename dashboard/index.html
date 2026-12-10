@@ -336,6 +336,11 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .stat-fg{height:100%;border-radius:6px;transition:width .6s}
 .stat-num{min-width:110px;font-size:.73rem;color:var(--muted);text-align:right;font-family:var(--mono)}
 
+.learn-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:.78rem}
+.learn-row:last-child{border-bottom:none}
+.learn-row .lr-what{font-weight:600;min-width:220px}
+.learn-row .lr-why{color:var(--muted);flex:1}
+
 /* ── empty ── */
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:36px;color:var(--dim);gap:8px}
 .empty .ei{font-size:1.8rem;opacity:.35;filter:grayscale(1)}
@@ -668,6 +673,11 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
         <div class="kpi ye"><div class="ki">⚠️</div><div class="kv" id="k-esc">0</div><div class="kl">Escalated</div></div>
         <div class="kpi pu"><div class="ki">⚡</div><div class="kv" id="k-rate">0%</div><div class="kl">Auto-Resolve Rate</div></div>
       </div>
+      <div class="kpis" style="grid-template-columns:repeat(3,1fr)" title="Orders a failed call or a rejection stopped. Without Sentinel each waits for manual triage and misses its SLA.">
+        <div class="kpi gr"><div class="ki">🛟</div><div class="kv" id="k-saved">0 / 0</div><div class="kl">Stopped orders recovered</div></div>
+        <div class="kpi bl"><div class="ki">₹</div><div class="kv" id="k-value">₹0</div><div class="kl">Recovered-order value</div></div>
+        <div class="kpi pu"><div class="ki">⏱️</div><div class="kv" id="k-sla">—</div><div class="kl" id="k-sla-l">SLA breaches avoided</div></div>
+      </div>
       <div class="panel">
         <div class="ph"><div class="pt"><span data-i="link"></span>Order journey — live pipeline</div><span style="font-size:.72rem;color:#475569">Nodes turn red when a fault is active on that service</span></div>
         <div class="pipeline" id="ov-pip"></div>
@@ -842,8 +852,12 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
       <div class="page-head"><div>
         <div class="page-kicker">Govern & Learn</div>
         <h1 class="page-title">Feedback loop</h1>
-        <div class="page-desc">Outcome of every resolution — the signal Sentinel learns from.</div>
+        <div class="page-desc">Outcome of every resolution, and what Sentinel learns from it: when a fix keeps failing for the same error, Sentinel stops running it automatically and asks a person instead, until it works again.</div>
       </div></div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="ph"><div class="pt"><span data-i="trend"></span>What Sentinel has learned (last 30 minutes)</div></div>
+        <div class="pb" id="fb-learning"></div>
+      </div>
       <div class="kpis" style="grid-template-columns:repeat(2,1fr)">
         <div class="kpi gr"><div class="ki">✅</div><div class="kv" id="fb-res">0</div><div class="kl">Total Auto-Resolved</div></div>
         <div class="kpi re"><div class="ki">📩</div><div class="kv" id="fb-esc">0</div><div class="kl">Total Escalated</div></div>
@@ -1037,15 +1051,14 @@ const fa = ts => { const s=Math.floor(Date.now()/1000-ts); return s<5?'just now'
 
 async function api(path){ try{ return await (await fetch(SENTINEL+path, {cache:'no-store'})).json(); }catch{ return null; } }
 async function injectorApi(path){ try{ return await (await fetch(INJECTOR+path, {cache:'no-store'})).json(); }catch{ return null; } }
-// Operator key for authenticated actions (approve / resolve / reject, reset, delete).
-// Remembered in this browser only; asked for again if the server rejects it.
-// Operator key: only asked for if the server requires one (SENTINEL_OPERATOR_KEY set).
-// Locally it is off, so actions just run.
+// Operator key: every operator action (answering YES/NO, approve / resolve / reject,
+// reset, delete) needs it. Asked for once, remembered in this browser only, and
+// asked for again if Sentinel rejects it. run.py prints it; it is also in data/operator_key.
 function operatorKey(ask) {
   let k = null;
   try { k = localStorage.getItem('ofs-operator-key'); } catch {}
   if (ask) {
-    k = prompt('This Sentinel requires an operator key (SENTINEL_OPERATOR_KEY):');
+    k = prompt('Operator sign-in: enter the operator key (printed by run.py; also in data/operator_key):');
     if (!k) return null;
     try { localStorage.setItem('ofs-operator-key', k); } catch {}
   }
@@ -1558,6 +1571,7 @@ function changed(key, val) {
 }
 
 async function tick() {
+  api('/dashboard/impact').then(renderImpact);       // business-impact KPIs
   const [metrics, events, failures, rcs, resolutions, orders, feedback, incidents, clusters, warnings, baselines, audit] = await Promise.all([
     api('/dashboard/metrics'),
     api('/dashboard/events?limit=80'),
@@ -1692,6 +1706,18 @@ async function tick() {
       <div class="stat-num">${s.success}✓ / ${s.total} (${pct}%)</div>
     </div>`;
   }).join('') : emptyState('📈','No data yet');
+  const learned = feedback?.learning||[];
+  $('fb-learning').innerHTML = learned.length ? learned.map(l=>{
+    const what = `${esc(l.action.replace('_',' '))} for ${esc(l.service)} ${esc(l.error_code ?? l.failure_type)}`;
+    if (l.stopped) return `<div class="learn-row">
+      <span class="ev-bdg eb-err">STOPPED</span><div class="lr-what">${what}</div>
+      <div class="lr-why">Failed for the last ${l.stopped.failures} orders (${l.stopped.orders.map(esc).join(', ')}).
+      New orders with this error go straight to a YES/NO question instead of waiting on retries.
+      Runs automatically again after an approved try works, or at ${ft(l.stopped.until)}.</div></div>`;
+    return `<div class="learn-row">
+      <span class="ev-bdg eb-ok">TRUSTED</span><div class="lr-what">${what}</div>
+      <div class="lr-why">Worked ${l.succeeded} of ${l.attempts} times (${Math.round(l.success_rate*100)}%); keeps running automatically.</div></div>`;
+  }).join('') : emptyState('🧠','Nothing learned yet: retries, reroutes and token refreshes appear here');
   const rec = feedback?.recent||[];
   $('fb-recent').innerHTML = rec.length ? rec.map(r=>`
     <div class="irow">
@@ -1699,6 +1725,14 @@ async function tick() {
       <span class="ev-bdg ${r.success?'eb-ok':'eb-err'}">${r.success?'OK':'FAIL'}</span>
       <span style="font-size:.77rem;color:#94a3b8">${esc(r.action)} — <code>${esc(r.order_id)}</code> → ${esc(r.result)}</span>
     </div>`).join('') : emptyState('🕐','No records yet');
+}
+
+function renderImpact(im) {
+  if (!im) return;
+  $('k-saved').textContent = `${im.orders_recovered} / ${im.orders_at_risk}`;
+  $('k-value').textContent = '₹' + Math.round(im.value_recovered).toLocaleString('en-IN');
+  $('k-sla').textContent = im.breach_reduction_pct == null ? '—' : `${im.breach_reduction_pct}%`;
+  $('k-sla-l').textContent = `SLA breaches avoided (${im.breaches_without_sentinel} → ${im.breaches_with_sentinel})`;
 }
 
 function renderLive() {

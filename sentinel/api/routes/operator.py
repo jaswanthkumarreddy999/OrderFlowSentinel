@@ -1,8 +1,8 @@
 # sentinel/api/routes/operator.py — actions taken by people.
-# When SENTINEL_OPERATOR_KEY is set, every endpoint here requires the header
-#   X-Operator-Key: <SENTINEL_OPERATOR_KEY>
-# Unset (the default for local use), no key is needed.
+# Every action here requires the header  X-Operator-Key: <operator key>
+# (SENTINEL_OPERATOR_KEY, or the key Sentinel generated in data/operator_key).
 
+import secrets
 import time
 from typing import Optional
 
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from sentinel import notify, storage
-from sentinel.config import OPERATOR_KEY
+from sentinel.config import operator_key
 from sentinel.feedback.feedback_store import feedback_store
 from sentinel.pipeline import delete_order as _delete_order, reset_all
 from sentinel.resolution.actions import (
@@ -33,7 +33,7 @@ _ACTIONS = {
 
 
 def require_operator(key: Optional[str]):
-    if OPERATOR_KEY and key != OPERATOR_KEY:
+    if not key or not secrets.compare_digest(key.encode(), operator_key().encode()):
         raise HTTPException(status_code=401, detail="Operator key required (X-Operator-Key header)")
 
 

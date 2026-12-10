@@ -48,6 +48,7 @@
 <h2 style="page-break-before:always">Document Revisions</h2>
 <table class="grid">
 <tr><th>Date</th><th>Version</th><th>Description</th><th>Author</th></tr>
+<tr><td>2026-12-10</td><td>2.3</td><td>Sentinel learns from outcomes: a retry, reroute or token refresh that fails three times in a row for the same error stops running automatically (a person is asked instead, and the operations lead is told) until an approved try works. Business-impact metrics from the use case: recovered-order value and SLA breaches avoided, live on the dashboard and in the evaluation. The operator key is always required and only the dashboard may call Sentinel from a browser. Fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-07</td><td>2.2</td><td>Customers are told when Sentinel corrects their pincode or moves their installation slot. Scenario 21: an error nobody planned for, which Sentinel detects, explains and hands to a person instead of guessing; a request a service refused (HTTP 4xx) is never retried. The Scenarios tab sorts by how common a problem is and by business value; a scenario guide (SCENARIOS.md) explains every scenario. Fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-05</td><td>2.1</td><td>Mentor connect 2: Sentinel now acts like a human operator. Three autonomy levels by risk (fix; fix and inform; ask YES/NO), a notification centre, plain customer messages, five new playbook actions (credit review, close duplicate, expedite, rebook delivery, cancel and refund as a last resort), scenarios 19 and 20, an Inbox screen, fresh evaluation results.</td><td>Team Power House</td></tr>
 <tr><td>2026-12-03</td><td>2.0</td><td>Rewritten to be easy to read for anyone: "In plain words" boxes, everyday comparisons, a story of one order. 10 new diagrams and 12 screenshots of the working product. Table of contents and Document Approval added, as in the template.</td><td>Team Power House</td></tr>
@@ -87,7 +88,7 @@
 <li><b>A simulated order pipeline</b> of six services, a second (spare) inventory warehouse, and a fault injector that can make any service fail on purpose.</li>
 <li><b>The operator dashboard</b>, including a Scenarios tab with 21 live business walkthroughs (sortable by how common each problem is and by business value) and an Inbox where people get updates and answer Sentinel's YES/NO questions, and the <b>evaluation harness</b> that scores Sentinel.</li>
 </ul>
-<p><b>Out of scope:</b> real customer or payment data (the use case forbids it), connecting to a real company's order system, running on several servers, and the learning loop that changes decisions from outcomes (planned for Stage 3).</p>
+<p><b>Out of scope:</b> real customer or payment data (the use case forbids it), connecting to a real company's order system, and running on several servers. The learning loop is in scope in its first form (it stops a fix that keeps failing); learning which fix to choose is Stage 3.</p>
 
 <h2>1.3 Definitions, Acronyms and Abbreviations</h2>
 <table class="grid">
@@ -342,10 +343,11 @@
 <h2>5.3 Authentication and Authorization</h2>
 <ul>
 <li><b>Local isolation:</b> <i>run.py</i> binds every service to 127.0.0.1, so only the computer running it can reach the dashboard and APIs.</li>
-<li><b>Operator key:</b> on any shared or hosted deployment, set SENTINEL_OPERATOR_KEY; every operator action then requires it, and the dashboard asks for it once.</li>
+<li><b>Operator key:</b> every operator action (answering YES/NO, approve, resolve, reject, reset, delete) needs the X-Operator-Key header. Set SENTINEL_OPERATOR_KEY, or Sentinel generates a random key on first start, keeps it in data/operator_key (never committed) and run.py prints it. The dashboard asks for it once per browser.</li>
+<li><b>Browser access (CORS):</b> only the dashboard's own address may call Sentinel from a browser; any other website is refused. A hosted dashboard is added with SENTINEL_ALLOWED_ORIGINS.</li>
 <li><b>Service-to-service logins</b> are simulated: under the "expired login" fault a service accepts only a current token, which Sentinel's token-refresh action fetches.</li>
 <li><b>Secrets:</b> AI keys are read from the environment and never logged, committed or built into the image.</li>
-<li><b>Gaps:</b> read endpoints are open and any website origin is allowed; production needs company sign-in (SSO) with roles (section 6).</li>
+<li><b>Gaps:</b> read endpoints need no key, and one shared key is not a personal sign-in; production needs company sign-in (SSO) with roles (section 6).</li>
 </ul>
 
 <h2>5.4 Error Handling</h2>
@@ -384,7 +386,8 @@
 <li><b>Caching:</b> addresses and diagnoses are cached (one AI call per kind of failure, reused for 10 minutes), and every AI answer is saved for replay.</li>
 <li><b>Validation:</b> every endpoint checks its input with Pydantic; AI output is checked against a schema.</li>
 <li><b>Fault injection:</b> 17 named faults, each persistent, flaky (a chosen rate) or transient (first attempt only). Every fault has a business scenario (section 4.3).</li>
-<li><b>Feedback:</b> the success rate of each action is recorded and shown (Screenshot 11); using it to change decisions is Stage 3.</li>
+<li><b>Feedback and learning:</b> every outcome is recorded and shown (Screenshot 11). For fixes that only work when the other service is healthy (retry, reroute, token refresh), Sentinel tracks each try per error (service, failure type, error code). Three failures in a row in the last 30 minutes and it stops running that fix automatically: the next orders with that error go straight to one YES/NO question instead of waiting on retries, the operations lead is told once, and the audit trail records "auto_fix_stopped". It trusts the fix again as soon as a person-approved try works, or after 30 minutes. Fixes that fail because of one bad order (an address, a credit limit) are not learned from, so one bad order cannot switch a fix off for everyone.</li>
+<li><b>Business impact:</b> the dashboard and the evaluation report the use case's business metrics: orders a failure stopped that Sentinel recovered, their value, and SLA breaches with and without Sentinel (end-to-end SLA = the sum of the stage limits, 34 s; without Sentinel a stopped order waits for manual triage and misses it).</li>
 <li><b>Notifications and approvals:</b> every update, customer message and YES/NO question is stored in SQLite and the audit trail; unanswered questions take their safe default at the deadline; answers come from the Inbox or <i>POST /notifications/{id}/answer</i>.</li>
 </ul>
 <p class="fig"><img src="images/dash_policy.png" width="620"></p>
@@ -401,9 +404,9 @@
 <tr><td>One computer, timelines in memory</td><td>Timelines lost on restart; no scaling out</td><td>Incidents, audit and saved AI answers persisted</td><td>Event broker + PostgreSQL</td></tr>
 <tr><td>AI answer can be wrong</td><td>A wrong action recommended</td><td>AI only recommends; policy decides; schema checks; under 50% asks a person; high agreement with the rule engine</td><td>Track AI vs outcome per incident</td></tr>
 <tr><td>AI quota, slowness or outage</td><td>Slow or missing AI diagnosis</td><td>12 s timeout, Claude → Gemini → saved answers → rules, key rotation</td><td>Self-hosted back-up model</td></tr>
-<tr><td>Feedback loop only records</td><td>Choices do not yet improve with experience</td><td>Success rates per action shown on the dashboard</td><td>Feed outcomes into diagnosis and policy (Stage 3)</td></tr>
+<tr><td>Learning is simple</td><td>Sentinel stops a failing fix but does not yet pick a better one from experience</td><td>A fix that fails 3 times in a row for one error stops running automatically; a person is asked and the operations lead told</td><td>Choose among fixes by past success per error; similar-incident search (Stage 3)</td></tr>
 <tr><td>An automatic refund or credit approval could be wrong</td><td>Money moves without a person</td><td>Only within set limits (refund ≤ 500, credit ≤ 10% over); every call idempotent; Finance informed at once; above the limits Finance must say YES</td><td>Limits per customer segment; daily totals that trigger a question</td></tr>
-<tr><td>Weak operator sign-in, open CORS</td><td>On a network, anyone could answer a YES/NO question</td><td>Bound to 127.0.0.1 locally; optional operator key</td><td>SSO with roles, origin allow-list</td></tr>
+<tr><td>One shared operator key</td><td>No personal accounts or roles: anyone with the key can answer any question</td><td>Key always required (generated if not set); only the dashboard may call Sentinel from a browser; bound to 127.0.0.1 locally</td><td>SSO with roles (Finance answers Finance questions)</td></tr>
 <tr><td>Address fixes need a free public API</td><td>Lookups fail if India Post is down</td><td>Unresolvable addresses escalate rather than guess</td><td>Local pincode directory cache</td></tr>
 <tr><td>Long outages cannot be fixed automatically</td><td>Orders wait</td><td>The on-call engineer gets one YES/NO question; customers are told it is delayed; 5+ orders hit at once pages on-call</td><td>Circuit breaker and queued replay once healthy</td></tr>
 <tr><td>Charge-once proven for payment only</td><td>Other steps could repeat work</td><td>Keys sent on every recovery call</td><td>Ledgers for provisioning and notification</td></tr>
@@ -429,28 +432,28 @@
 <h1>Appendix</h1>
 
 <h2>1. Expected Software Response</h2>
-<p>For each injected fault the expected response is fixed by the policy; the evaluation checks that Sentinel did exactly this. Full run of 7 Dec 2026: seed 42, 136 orders, 22 scenarios, 97 real failures, every diagnosis by Gemini.</p>
+<p>For each injected fault the expected response is fixed by the policy; the evaluation checks that Sentinel did exactly this. Full run of 10 Dec 2026: seed 42, 136 orders, 22 scenarios, 99 real failures; 94 diagnosed by Gemini, 5 by the rule engine.</p>
 <table class="grid">
 <tr><th>Scenario (fault rate)</th><th>Expected Sentinel response</th><th>Result</th><th>Mean time to fix</th></tr>
-<tr><td>Item sold out at one warehouse (1.0)</td><td>Reserve at another warehouse; inform the warehouse</td><td>5/5 fixed</td><td>1.1 s</td></tr>
-<tr><td>No engineer for the install slot (1.0)</td><td>Rebook within 48 h; tell the customer; inform field ops</td><td>5/5 fixed</td><td>1.0 s</td></tr>
-<tr><td>Payment gateway 504 (0.5)</td><td>Retry with the same key</td><td>5/6 fixed</td><td>6.4 s</td></tr>
-<tr><td>Payment processor 500 (0.5)</td><td>Retry</td><td>5/6 fixed</td><td>2.5 s</td></tr>
-<tr><td>Charged, reply lost (1.0)</td><td>Retry; payment replays the first charge</td><td>5/5 fixed</td><td>2.4 s</td></tr>
-<tr><td>Expired service login 401 (1.0)</td><td>Refresh the token, retry</td><td>5/5 fixed</td><td>2.3 s</td></tr>
-<tr><td>Inventory 503 (0.5)</td><td>Retry after waiting</td><td>5/6 fixed</td><td>2.5 s</td></tr>
-<tr><td>Inventory rate limit 429 (1.0)</td><td>Throttle, reroute to the spare</td><td>6/6 fixed</td><td>2.3 s</td></tr>
+<tr><td>Item sold out at one warehouse (1.0)</td><td>Reserve at another warehouse; inform the warehouse</td><td>5/5 fixed</td><td>2.3 s</td></tr>
+<tr><td>No engineer for the install slot (1.0)</td><td>Rebook within 48 h; tell the customer; inform field ops</td><td>5/5 fixed</td><td>1.9 s</td></tr>
+<tr><td>Payment gateway 504 (0.5)</td><td>Retry with the same key</td><td>6/6 fixed</td><td>3.3 s</td></tr>
+<tr><td>Payment processor 500 (0.5)</td><td>Retry</td><td>5/6 fixed</td><td>2.8 s</td></tr>
+<tr><td>Charged, reply lost (1.0)</td><td>Retry; payment replays the first charge</td><td>5/5 fixed</td><td>1.5 s</td></tr>
+<tr><td>Expired service login 401 (1.0)</td><td>Refresh the token, retry</td><td>5/5 fixed</td><td>1.1 s</td></tr>
+<tr><td>Inventory 503 (0.5)</td><td>Retry after waiting</td><td>6/6 fixed</td><td>4.0 s</td></tr>
+<tr><td>Inventory rate limit 429 (1.0)</td><td>Throttle, reroute to the spare</td><td>6/6 fixed</td><td>3.0 s</td></tr>
 <tr><td>Order system 500 (0.5)</td><td>Retry with the same order id</td><td>3/4 fixed</td><td>2.3 s</td></tr>
-<tr><td>Activation gateway 504 (0.5)</td><td>Retry</td><td>3/4 fixed</td><td>2.6 s</td></tr>
-<tr><td>Confirmation SMS/email 500 (0.5)</td><td>Resend</td><td>2/3 fixed</td><td>2.7 s</td></tr>
+<tr><td>Activation gateway 504 (0.5)</td><td>Retry</td><td>3/4 fixed</td><td>2.1 s</td></tr>
+<tr><td>Confirmation SMS/email 500 (0.5)</td><td>Resend</td><td>2/3 fixed</td><td>2.8 s</td></tr>
 <tr><td>Address format rejected (0.5)</td><td>Normalise the address, resubmit once; tell the customer if the pincode changed</td><td>1/4 fixed ‡</td><td>2.0 s</td></tr>
-<tr><td>Real wrong pincodes + one garbage address</td><td>Fix the pincodes and tell the customers; ask about the garbage one</td><td>3 of 4 failures fixed; the garbage one asked</td><td>9.0 s</td></tr>
-<tr><td>Courier misses the promised date (1.0)</td><td>Book the next pickup; tell the customer; inform field ops</td><td>4/4 rebooked, all delivered</td><td>1.9 s</td></tr>
+<tr><td>Real wrong pincodes + one garbage address</td><td>Fix the pincodes and tell the customers; ask about the garbage one</td><td>5 of 6 failures fixed; the garbage one asked</td><td>4.5 s</td></tr>
+<tr><td>Courier misses the promised date (1.0)</td><td>Book the next pickup; tell the customer; inform field ops</td><td>4/4 rebooked, all delivered</td><td>2.0 s</td></tr>
 <tr><td>No courier all week (1.0)</td><td>Refund, release stock, cancel; ask Finance above the limit</td><td>3/4 refunded; 1 above the limit asked Finance</td><td>1.3 s</td></tr>
 <tr><td>Payment 504, long outage (1.0)</td><td>Retry 3 times, then ask on-call YES/NO</td><td>0/5 fixed; 5/5 asked (as designed)</td><td>—</td></tr>
 <tr><td>Credit limit far exceeded (1.0)</td><td>Ask Finance YES/NO; tell the customer</td><td>5/5 asked</td><td>—</td></tr>
 <tr><td>Duplicate with no genuine first order (1.0)</td><td>Ask the order desk YES/NO</td><td>4/4 asked</td><td>—</td></tr>
-<tr><td>Order, payment, activation delays (1.0)</td><td>Warn early, update the customer, inform ops, see it through</td><td>12/12 completed; 12/12 warned early</td><td>6.2 s</td></tr>
+<tr><td>Order, payment, activation delays (1.0)</td><td>Warn early, update the customer, inform ops, see it through</td><td>12/12 completed; 12/12 warned early</td><td>6.0 s</td></tr>
 <tr><td>No fault (baseline)</td><td>Do nothing</td><td>0 false alarms</td><td>—</td></tr>
 </table>
 <p class="small">‡ The injected fault also rejects half of the corrected resubmits whatever the address, so this figure understates the fix. Flaky faults (rate 0.5) can hit every retry too, which is why a few of those show one unfixed order.</p>
@@ -458,20 +461,22 @@
 <h2>2. Performance Bounds</h2>
 <table class="grid">
 <tr><th>Metric</th><th>Target</th><th>Measured</th></tr>
-<tr><td>Detection precision / recall</td><td>High per failure type</td><td><b>100% / 100%</b> (97 failures)</td></tr>
+<tr><td>Detection precision / recall</td><td>High per failure type</td><td><b>100% / 100%</b> (99 failures)</td></tr>
 <tr><td>Root-cause accuracy (hop + action)</td><td>High</td><td><b>100%</b></td></tr>
-<tr><td>False-auto-action rate</td><td>Near zero</td><td><b>0%</b> (0 of 72 automatic actions)</td></tr>
+<tr><td>False-auto-action rate</td><td>Near zero</td><td><b>0%</b> (0 of 76 automatic actions)</td></tr>
 <tr><td>Risky cases sent to a person as YES/NO</td><td>100%</td><td><b>100%</b></td></tr>
-<tr><td>Recoverable failures fixed automatically</td><td>As many as safe</td><td>81.8% (72 of 88; most of the rest by design: a long outage, flaky retries, one refund above the limit)</td></tr>
-<tr><td>Time to detect, mean / median</td><td>Under 1 s</td><td><b>0.063 s</b> / 0.057 s</td></tr>
-<tr><td>Time to fix, mean / median</td><td>A few seconds</td><td><b>3.3 s</b> / 2.3 s</td></tr>
-<tr><td>SLA breaches predicted before they happened</td><td>Before the breach</td><td><b>12 of 12</b>, on average 5.7 s early</td></tr>
-<tr><td>Double charges</td><td>Zero</td><td><b>0</b> of 118 charged orders</td></tr>
+<tr><td>Recoverable failures fixed automatically</td><td>As many as safe</td><td>84.4% (76 of 90; most of the rest by design: a long outage, flaky retries, one refund above the limit)</td></tr>
+<tr><td>Orders a failure stopped, then recovered</td><td>As many as safe</td><td><b>62 of 83</b> (75%), worth ₹20,249 of ₹26,999 at risk</td></tr>
+<tr><td>SLA breaches (34 s end to end): without Sentinel → with</td><td>Fewer</td><td><b>83 → 21</b> (74.7% fewer; the rest are the cases a person must decide)</td></tr>
+<tr><td>Time to detect, mean / median</td><td>Under 1 s</td><td><b>0.068 s</b> / 0.056 s</td></tr>
+<tr><td>Time to fix, mean / median</td><td>A few seconds</td><td><b>3.1 s</b> / 2.2 s</td></tr>
+<tr><td>SLA breaches predicted before they happened</td><td>Before the breach</td><td><b>12 of 12</b>, on average 5.8 s early</td></tr>
+<tr><td>Double charges</td><td>Zero</td><td><b>0</b> of 120 charged orders</td></tr>
 <tr><td>AI and rule engine agreement</td><td>High</td><td>100% of the AI's diagnoses</td></tr>
 <tr><td>AI call time limit</td><td>Recovery never waits on AI</td><td>12 s, then saved answers or rules</td></tr>
 </table>
 <p class="fig"><img src="images/dash_feedback.png" width="620"></p>
-<p class="cap">Screenshot 11. Feedback Loop: success rates per action, recorded from every resolved failure.</p>
+<p class="cap">Screenshot 11. Feedback Loop: what Sentinel has learned. Retry for payment 504 failed for three orders in a row, so it stopped and asks a person; retry for inventory 503 keeps working and stays automatic.</p>
 
 <h2>3. Identification of Critical Components</h2>
 <ul>
@@ -483,7 +488,7 @@
 <li><b>Stage watcher:</b> the only detector for orders that hang without ever reporting back.</li>
 <li><b>Storage and audit:</b> the record that lets every decision be explained afterwards.</li>
 </ul>
-<p>Each has unit tests (108 in total, all passing on 7 Dec 2026) and is exercised by the evaluation harness.</p>
+<p>Each has unit tests (121 in total, all passing on 10 Dec 2026) and is exercised by the evaluation harness.</p>
 
 <h2>4. Review Comments on Architectural POC</h2>
 <table class="grid">
@@ -508,7 +513,10 @@
 <tr><td>Sorting scenarios by frequency and business value</td><td>Lets a business reader start with the problems they meet most, or the ones that cost most</td></tr>
 <tr><td>Other-warehouse and rebooking actions</td><td>Stock-outs and missing engineers were always escalated, though a safe automatic fix exists before payment or within 48 h</td></tr>
 <tr><td>Transient faults and recovery-attempt marking</td><td>A live demo of a blip must show the retry succeeding every time, not by chance</td></tr>
-<tr><td>Stage watcher with learned timings</td><td>Delays were only seen after a slow stage finished, and never if it hung; now breaches are predicted 5.7 s early on average</td></tr>
+<tr><td>Stage watcher with learned timings</td><td>Delays were only seen after a slow stage finished, and never if it hung; now breaches are predicted 5.8 s early on average</td></tr>
+<tr><td>Learning loop: stop a fix that keeps failing</td><td>During an outage every order waited on retries that could not work; the feedback store only recorded outcomes</td></tr>
+<tr><td>Business-impact metrics</td><td>The use case measures success in recovered-order value and SLA-breach reduction, not only in detection scores</td></tr>
+<tr><td>Operator key always required; CORS limited to the dashboard</td><td>An optional key and any-origin access let anyone who could reach Sentinel answer a YES/NO question</td></tr>
 <tr><td>AI diagnosis with rule fallback</td><td>Rules alone could not explain new failures or read messy addresses</td></tr>
 <tr><td>Incident clustering</td><td>One outage produced dozens of identical alerts</td></tr>
 <tr><td>SQLite persistence and audit</td><td>Incidents were lost on restart and decisions could not be traced</td></tr>

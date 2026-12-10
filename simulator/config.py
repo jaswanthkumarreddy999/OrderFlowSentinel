@@ -52,3 +52,7 @@ def idempotency_key(order_id: str, service: str) -> str:
 
 # Order generation rate (seconds between new orders)
 ORDER_INTERVAL = 2
+
+# The product catalogue's prices (₹). The gateway puts the order's value on its
+# first telemetry event, as a real storefront knows the cart total.
+PRODUCT_PRICES = {"PROD_001": 299.99, "PROD_002": 149.99, "PROD_003": 599.99}

@@ -8,6 +8,7 @@ from typing import Optional
 
 from sentinel import notify
 from sentinel.config import SERVICE_URLS
+from sentinel.feedback.feedback_store import feedback_store
 from sentinel.incidents import close_waiting
 from sentinel.resolution.actions.retry_action import URL_MAP, call_with_backoff, get_idempotency_key
 from sentinel.resolution.autonomy import ASK
@@ -34,6 +35,9 @@ async def execute(failure: DetectedFailure, root_cause: Optional[RootCause] = No
     async def try_again():
         ok, _, err = await call_with_backoff(url, od, get_idempotency_key(oid, svc), oid,
                                              max_attempts=1)
+        if root_cause:       # an approved try teaches Sentinel whether the fix works again
+            feedback_store.record_attempt(svc, failure.failure_type, failure.error_code,
+                                          root_cause.suggested_action, ok, oid, by="person")
         close_waiting(oid, ok, "fixed on the approved retry" if ok else f"retry failed: {err}",
                       "a person approved one more try")
         if ok:

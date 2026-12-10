@@ -8,6 +8,8 @@
 # Defaults match the local simulated pipeline started by run.py.
 
 import os
+import secrets
+from pathlib import Path
 
 _DEFAULT_PORTS = {
     "api_gateway":        8001,
@@ -38,11 +40,41 @@ SLA_THRESHOLDS = {
     "notification": 5,
 }
 
-# Operator key for human-in-the-loop actions (approve / resolve / reject, reset).
-# Off by default: run.py listens on this machine only (127.0.0.1), so nobody
-# else can reach it. Set SENTINEL_OPERATOR_KEY to require a key on any shared
-# or hosted deployment (e.g. Docker, which publishes the ports).
-OPERATOR_KEY = os.environ.get("SENTINEL_OPERATOR_KEY", "").strip()
+# Operator key for human-in-the-loop actions (answering YES/NO, approve / resolve /
+# reject, reset, delete). Always required. Set SENTINEL_OPERATOR_KEY to choose it;
+# otherwise Sentinel makes a random one on first start and keeps it in
+# data/operator_key (never committed), and run.py prints it. The dashboard asks
+# for it once per browser.
+OPERATOR_KEY_FILE = Path(os.environ.get(
+    "SENTINEL_OPERATOR_KEY_FILE",
+    Path(__file__).resolve().parent.parent / "data" / "operator_key"))
+_operator_key = None
+
+
+def operator_key() -> str:
+    """The key every operator action must carry (X-Operator-Key header)."""
+    global _operator_key
+    if _operator_key:
+        return _operator_key
+    key = os.environ.get("SENTINEL_OPERATOR_KEY", "").strip()
+    if not key:
+        try:
+            key = OPERATOR_KEY_FILE.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            key = ""
+        if not key:
+            key = secrets.token_urlsafe(12)
+            OPERATOR_KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+            OPERATOR_KEY_FILE.write_text(key + "\n", encoding="utf-8")
+    _operator_key = key
+    return key
+
+
+# Which web pages may call Sentinel from a browser (CORS). Only the dashboard;
+# add a hosted dashboard's address with SENTINEL_ALLOWED_ORIGINS (comma-separated).
+ALLOWED_ORIGINS = [o.strip() for o in os.environ.get(
+    "SENTINEL_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if o.strip()]
 
 
 def idempotency_key(order_id: str, service: str) -> str:
