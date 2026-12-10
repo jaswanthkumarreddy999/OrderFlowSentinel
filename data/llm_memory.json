@@ -17,12 +17,12 @@
     "12 mg road, mumbai 400001": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796882513,
+      "_saved_at": 1796884069,
       "confidence": 1.0,
       "district": "Mumbai",
       "is_address": true,
       "locality": "",
-      "notes": "Standard urban address format.",
+      "notes": "Standard address format",
       "pincode_in_text": "400001",
       "state": "Maharashtra",
       "street": "12 MG Road",
@@ -159,12 +159,12 @@
     "api_error | inventory | 429 | too many requests — rate limit exceeded": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883362,
-      "cause": "The inventory service returned a 429 Too Many Requests status code due to rate limiting.",
-      "confidence": 1.0,
-      "evidence": "The timeline shows an api_error with status=429 and error='Too Many Requests — rate limit exceeded' directly from the inventory service.",
+      "_saved_at": 1796884059,
+      "cause": "Rate limit exceeded on the inventory service causing a 429 Too Many Requests error.",
+      "confidence": 0.99,
+      "evidence": "Timeline shows inventory stage_started at 1.92s immediately followed by an api_error with status=429 and error 'Too Many Requests — rate limit exceeded'.",
       "failing_hop": "inventory",
-      "reasoning": "A 429 rate limit error indicates the service is overloaded or hitting capacity thresholds, and traffic should be sent to a fallback instance as per the standard routing policy.",
+      "reasoning": "The inventory service rejected the request due to rate limiting. Rerouting traffic to a fallback or less congested instance will bypass the limit and allow the order to proceed.",
       "suggested_action": "reroute"
     },
     "api_error | inventory | 503 | service unavailable — inventory db overloaded": {
@@ -181,12 +181,12 @@
     "api_error | notification | 500 | notification service crash": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883426,
-      "cause": "The notification service encountered an internal server error (500) while attempting to send order communications.",
+      "_saved_at": 1796884060,
+      "cause": "The notification service crashed with a 500 internal error when attempting to send the order confirmation.",
       "confidence": 0.95,
-      "evidence": "The timeline shows the notification stage started at 0.54s, immediately followed by an api_error with status=500 and the message 'Notification service crash'.",
+      "evidence": "At 3.66s the notification stage started and immediately returned an api_error with status=500 and message 'Notification service crash'.",
       "failing_hop": "notification",
-      "reasoning": "A 500 error on the notification service is a transient failure; since the order and payment have already succeeded, safely retrying the notification call will deliver the message without affecting order state.",
+      "reasoning": "Since this is a transient 500 error on the notification service after order activation, a safe retry will re-trigger the message delivery.",
       "suggested_action": "retry"
     },
     "api_error | oms | 500 | internal server error — db connection lost": {
@@ -203,12 +203,12 @@
     "api_error | payment | 401 | unauthorized — service access token expired": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883458,
-      "cause": "The service access token for the payment service has expired, resulting in an unauthorized API response.",
+      "_saved_at": 1796884061,
+      "cause": "The service access token for the payment service has expired, resulting in an unauthorized API error.",
       "confidence": 1.0,
-      "evidence": "The timeline shows a payment api_error at 0.02s with status=401 and the message 'Unauthorized — service access token expired'.",
+      "evidence": "At 3.00s, the payment service returned a 401 api_error with the message 'Unauthorized — service access token expired'.",
       "failing_hop": "payment",
-      "reasoning": "A 401 Unauthorized error specifically caused by an expired access token directly maps to refreshing the authentication token before retrying the operation.",
+      "reasoning": "A 401 Unauthorized error due to an expired token requires a token refresh to restore authenticated communication with the payment service.",
       "suggested_action": "token_refresh"
     },
     "api_error | payment | 422 | unprocessable entity — provider now requires field '…' (api version #-# not supported)": {
@@ -225,12 +225,12 @@
     "api_error | payment | 500 | internal server error — payment processor crash": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883345,
-      "cause": "The payment processor crashed with an internal server error (500).",
+      "_saved_at": 1796885098,
+      "cause": "The payment service experienced an internal server error due to a payment processor crash.",
       "confidence": 0.95,
-      "evidence": "Timeline shows a payment api_error with status=500 and message 'Internal Server Error — payment processor crash' at 0.06s.",
+      "evidence": "The timeline shows a payment api_error with status=500 and message 'Internal Server Error — payment processor crash' at 0.60s.",
       "failing_hop": "payment",
-      "reasoning": "A 500 error from the payment service is a transient failure; retrying is safe since payment requests use idempotency keys.",
+      "reasoning": "A 500 error from the payment service is a transient failure and safe to retry because the payment gateway supports idempotency keys.",
       "suggested_action": "retry"
     },
     "api_error | payment | 504 | gateway timeout — payment provider unreachable": {
@@ -346,12 +346,12 @@
     "rejection | provisioning | None | address validation failed: '…' — unrecognised format": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883382,
-      "cause": "Address validation failed due to an unrecognised format.",
+      "_saved_at": 1796884060,
+      "cause": "The shipping address format was not recognised by the provisioning service.",
       "confidence": 0.95,
-      "evidence": "Timeline shows provisioning order_rejected with message 'Address validation failed: '45 Connaught Place, Delhi 110001' — unrecognised format'.",
+      "evidence": "Timeline shows provisioning received an order_rejected event with the message Address validation failed.",
       "failing_hop": "provisioning",
-      "reasoning": "The shipping address is malformed or not recognized by the provisioning system, which requires a data correction and resubmission.",
+      "reasoning": "The address format is unrecognised and needs to be corrected and resubmitted to proceed with provisioning.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: '…' — unrecoverable format# expected: street# city# pincode": {
@@ -456,12 +456,12 @@
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to delhi# but address mentions '…'# address: '…'": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883391,
-      "cause": "The shipping address contains a pincode that does not match the stated city, causing validation to fail.",
-      "confidence": 1.0,
-      "evidence": "Provisioning service rejected the order immediately with a pincode mismatch error for 110001 and Tirupati.",
+      "_saved_at": 1796884061,
+      "cause": "The shipping address contains a mismatched pincode where '110001' belongs to Delhi instead of Tirupati.",
+      "confidence": 0.98,
+      "evidence": "Provisioning service rejected the order at 3.45s with error stating Pincode mismatch for address '9 Temple Road, Tirupati, 110001'.",
       "failing_hop": "provisioning",
-      "reasoning": "The address data is malformed due to a mismatch between the city and pincode, which requires correction before resubmitting the order.",
+      "reasoning": "The address data is malformed due to a conflict between the city and pincode, which requires correction before the order can proceed.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to dr# ambedkar veedhi# but address mentions '…'# address: '…'": {
@@ -632,12 +632,12 @@
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to rajbhavan (bangalore)# but address mentions '…'# address: '…'": {
       "_model": "gemini-3.5-flash-lite",
       "_provider": "gemini",
-      "_saved_at": 1796883391,
-      "cause": "The shipping address contains a pincode mismatch where pincode 560001 belongs to Bangalore but the address specifies Vijayawada.",
-      "confidence": 0.95,
-      "evidence": "Provisioning service rejected the order immediately with the error message explicitly stating a pincode mismatch for the provided address.",
+      "_saved_at": 1796884061,
+      "cause": "The shipping address contains a pincode that does not match the stated city, causing validation failure during provisioning.",
+      "confidence": 0.98,
+      "evidence": "Provisioning stage recorded an order_rejected event with message about pincode '560001' belonging to Bangalore while the address mentions Vijayawada.",
       "failing_hop": "provisioning",
-      "reasoning": "The address data is malformed due to a conflict between the city and pincode, which can be fixed by correcting the address details before resubmitting the order.",
+      "reasoning": "The address data is malformed due to a pincode and city mismatch. Correcting the address will allow the provisioning check to pass on resubmission.",
       "suggested_action": "enrich_resubmit"
     },
     "rejection | provisioning | None | address validation failed: pincode mismatch: '…' belongs to sansad marg# but address mentions '…'# address: '…'": {

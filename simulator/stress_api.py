@@ -232,7 +232,7 @@ async def start(cfg: StressConfig):
     _run.clear()
     _run.update(id=run_id, running=True, stop=False, config=cfg.model_dump(), sent=0,
                 total=cfg.orders, waves=[], started=time.time(), finished=None,
-                phase="starting")
+                phase="starting", last=None)
     _task = asyncio.create_task(_drive(cfg))
     return {"run_id": run_id, "waves": -(-cfg.orders // cfg.per_wave)}
 
@@ -333,7 +333,15 @@ async def status():
     tot["value_at_risk"] = round(tot["value_at_risk"], 2)
     tot["value_saved"] = round(tot["value_saved"], 2)
     tot["double_charged"] = len([o for o in dup if o in mine])
-    return {"run_id": _run["id"], "running": _run["running"], "phase": _run["phase"],
-            "sent": _run["sent"], "total": _run["total"], "config": _run["config"],
-            "started": _run["started"], "finished": _run.get("finished"),
-            "waves": waves, "totals": tot}
+    result = {"run_id": _run["id"], "running": _run["running"], "phase": _run["phase"],
+              "sent": _run["sent"], "total": _run["total"], "config": _run["config"],
+              "started": _run["started"], "finished": _run.get("finished"),
+              "waves": waves, "totals": tot}
+    # The scores are worked out from Sentinel's live data. If that is cleared after a
+    # run (Clear data), keep showing the run's last scores rather than zeros
+    last = _run.get("last")
+    if tot["caught"] == 0 and last and last["totals"]["caught"] > 0:
+        return {**last, "running": _run["running"], "phase": _run["phase"], "kept": True}
+    if tot["caught"] > 0:
+        _run["last"] = result
+    return result

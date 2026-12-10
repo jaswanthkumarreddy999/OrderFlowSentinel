@@ -2473,7 +2473,7 @@ function renderStress(d){
   if (!d.run_id) return;
   const t = d.totals || {}, waves = d.waves || [];
   const nWaves = Math.ceil(d.total / (d.config?.per_wave || 1));
-  $('st-runid').textContent = `run ${d.run_id} · ${d.config.mode === 'random' ? 'random faults' : 'picked faults'} · ${nWaves} waves`;
+  $('st-runid').textContent = `run ${d.run_id} · ${d.config.mode === 'random' ? 'random faults' : 'picked faults'} · ${nWaves} waves` + (d.kept ? ' · scores kept from before Sentinel’s data was cleared' : '');
   $('st-phase').innerHTML = `${running ? '<b style="color:var(--brand)">Running</b> · ' : ''}${esc(d.phase)} · ${d.sent} of ${d.total} orders sent`;
   $('st-bar').style.width = `${Math.round(d.sent / d.total * 100)}%`;
   $('sk-done').textContent = stNum(t.completed);

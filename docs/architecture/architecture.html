@@ -135,7 +135,7 @@
 <p>Sentinel knows nothing about any one shop's order system. It listens for one simple message shape (an <i>OrderEvent</i>: order id, service, what happened, status code, timings) over HTTP. Any pipeline that sends those messages can be watched. Recovery actions, safety rules and diagnosis rules are separate modules that other order journeys can reuse.</p>
 
 <h2>2.2 Scalability</h2>
-<p>The POC runs one process per service on one computer and keeps recent data in memory (the last 500 failures, 5,000 incidents). That is plenty for demos with hundreds of orders. To grow further, it would need a shared event stream and database (section 6). All storage goes through one module, so swapping the database does not change the rest of the code.</p>
+<p>The POC runs one process per service on one computer and keeps recent data in memory (the last 500 failures, 5,000 incidents). It has been tested with 2,000 orders in a run and 1,000 sent at once (Appendix 2), with telemetry sent in batches and failures handled in the background. To grow further, it would need a shared event stream and database (section 6). All storage goes through one module, so swapping the database does not change the rest of the code.</p>
 
 <h2>2.3 Customizability</h2>
 <p>Behaviour is set by settings, not code: the time limit for each stage (<i>sentinel/config.py</i>), the safety-policy table (<i>policy_engine.py</i>), which AI providers to try and in what order, and the operator key, all through environment variables.</p>
@@ -302,11 +302,11 @@
 <tr><td>simulator/</td><td>The six services, the fault injector (20 faults), the 21 scenarios and their live runner, and the Stress Test tab's runner</td></tr>
 <tr><td>dashboard/index.html</td><td>The operator UI, one file, no build step; tabs open directly by link (e.g. #scenarios)</td></tr>
 <tr><td>evaluation/</td><td>Scenario runner, multi-fault stress test, and scoring against ground truth</td></tr>
-<tr><td>tests/, .github/workflows/ci.yml</td><td>97 unit tests including the layering guard; lint and tests on every push</td></tr>
+<tr><td>tests/, .github/workflows/ci.yml</td><td>141 unit tests including the layering guard; lint and tests on every push</td></tr>
 </table>
 
 <h2>4.5 Process/Thread View</h2>
-<p>Each service is its own operating-system process. Inside Sentinel two things run at the same time: request handlers process each event as it arrives, and a background task checks every in-progress order four times a second. Either can raise a failure, and both hand it to the same per-failure pipeline, which runs as its own task so one slow AI answer never holds up other orders. Figure 7 shows the steps and their timing for the laptop order whose payment timed out.</p>
+<p>Each service is its own operating-system process. Inside Sentinel two things run at the same time: request handlers take in events (services send them in batches) and check each one at once, and a background task checks every in-progress order four times a second. Either can raise a failure, and both hand it to the same per-failure pipeline, which runs as its own task so one slow AI answer never holds up other orders. Figure 7 shows the steps and their timing for the laptop order whose payment timed out.</p>
 <p class="fig"><img src="images/fig_sequence.png" width="640"></p>
 <p class="cap">Figure 7. Process view: what happens, in order, when a payment times out (about 3 seconds end to end).</p>
 <p>A guard marks each failure as "being handled" <i>before</i> any waiting happens, so the events produced by a recovery cannot start a second recovery of the same failure.</p>
@@ -386,7 +386,7 @@
 <li><b>Caching:</b> addresses and diagnoses are cached (one AI call per kind of failure, reused for 10 minutes), and every AI answer is saved for replay.</li>
 <li><b>Validation:</b> every endpoint checks its input with Pydantic; AI output is checked against a schema.</li>
 <li><b>Fault injection:</b> 17 named faults, each persistent, flaky (a chosen rate) or transient (first attempt only). Every fault has a business scenario (section 4.3).</li>
-<li><b>Feedback and learning:</b> every outcome is recorded and shown (Screenshot 11). For fixes that only work when the other service is healthy (retry, reroute, token refresh), Sentinel tracks each try per error (service, failure type, error code). Three failures in a row in the last 30 minutes and it stops running that fix automatically: the next orders with that error go straight to one YES/NO question instead of waiting on retries, the operations lead is told once, and the audit trail records "auto_fix_stopped". It trusts the fix again as soon as a person-approved try works, or after 30 minutes. Fixes that fail because of one bad order (an address, a credit limit) are not learned from, so one bad order cannot switch a fix off for everyone.</li>
+<li><b>Feedback and learning:</b> every outcome is recorded and shown (Screenshot 12). For fixes that only work when the other service is healthy (retry, reroute, token refresh), Sentinel tracks each try per error (service, failure type, error code). Three failures in a row in the last 30 minutes and it stops running that fix automatically: the next orders with that error go straight to one YES/NO question instead of waiting on retries, the operations lead is told once, and the audit trail records "auto_fix_stopped". It trusts the fix again as soon as a person-approved try works, or after 30 minutes. Fixes that fail because of one bad order (an address, a credit limit) are not learned from, so one bad order cannot switch a fix off for everyone.</li>
 <li><b>Business impact:</b> the dashboard and the evaluation report the use case's business metrics: orders a failure stopped that Sentinel recovered, their value, and SLA breaches with and without Sentinel (end-to-end SLA = the sum of the stage limits, 34 s; without Sentinel a stopped order waits for manual triage and misses it).</li>
 <li><b>Notifications and approvals:</b> every update, customer message and YES/NO question is stored in SQLite and the audit trail; unanswered questions take their safe default at the deadline; answers come from the Inbox or <i>POST /notifications/{id}/answer</i>.</li>
 <li><b>One problem, one question:</b> while a question is waiting, more orders with the same kind of problem join it instead of asking again: the same error at the same service ("40 orders on hold at payment"), rejected addresses, credit overages (split by whether Sentinel recommends approving), refunds or duplicates. The question lists every order with its own detail (its amount or its rejection reason) and, for money, the total ("Approve credit overages for 12 orders ($3,749.88 in all)?"), so the person sees exactly what one answer covers; the answer is applied to every order and the outcome is reported per order.</li>
@@ -485,6 +485,8 @@
 <tr><td>Load burst</td><td>4 at 20%</td><td>150</td><td>131 of 131</td><td>131 of 131</td><td>0 / 0</td><td>0.40 s / 0.94 s</td></tr>
 </table>
 <p><b>Stress Test tab.</b> The dashboard's Test section runs the same kind of test live for a demo: up to 2,000 orders in waves of up to 1,000 at once, with faults picked by the operator or drawn at random for every wave (1 to 5 at once, at random failure rates), optional wrong pincodes and a seed to repeat a run. After each wave it scores Sentinel against the services' own failure logs and charts whether it is getting better as orders grow: time to diagnose (a failure already diagnosed reuses that answer, and orders failing at the same moment share one AI call), AI calls against answers reused, time to handle a failure, fixes it learned to stop and stage timings it learned. In the learning demo on 10 Dec 2026 (100 orders, 10 random waves, starting from zero) it caught and correctly diagnosed 63 of 63 failures with no unsafe action or double charge, needed 11 AI calls for 63 failures, and its average diagnosis time halved from 1,057 ms after the first wave to 528 ms after the tenth.</p>
+<p class="fig"><img src="images/dash_stress.png" width="560"></p>
+<p class="cap">Screenshot 11. The Stress Test tab after 500 orders in 5 waves of random faults: every one of the 233 failures caught and correctly diagnosed, 227 fixed with nobody involved, the rest covered by 2 questions, 1 AI call in all, no unsafe action. Below the scores, what the run is worth to the business, with the assumptions on the page to edit.</p>
 <p><b>At scale</b> (10 Dec 2026, one laptop, every service a single Python process):</p>
 <table class="grid">
 <tr><th>Run</th><th>Orders completed</th><th>Failures caught</th><th>Precision</th><th>Diagnosis right</th><th>Unsafe / double charges</th><th>Time to detect (mean)</th></tr>
@@ -495,7 +497,7 @@
 <p><b>What it is worth.</b> The Stress Test tab turns each run's real results into money, with its assumptions on the page to edit (defaults: 30% of stalled orders cancelled, 25% gross margin, ₹250 to handle a failure by hand, ₹0.10 per AI call): order value kept moving, revenue and profit protected, support cost avoided, AI cost and the total added to profit, with a running total per wave. It projects a month from the value per failure handled and a realistic failure rate (default 5% of orders), not from the test's much higher one. From the 1,000-order burst: ₹2.06 lakh of orders kept moving and ₹2.48 lakh added to profit, mostly support cost avoided, for ₹1 of AI; at 1 lakh orders a month with 5% failing that is about ₹13.3 lakh a month, ₹1.6 crore a year. It is a projection from test data, not a measurement.</p>
 <p class="small">Diagnosis was 100% correct in every round. Under load Gemini hit its rate limit and the rule engine diagnosed instead, still correctly. Orders not fixed are by design: the address fault also rejects corrected addresses, and a total outage needs a person.</p>
 <p class="fig"><img src="images/dash_feedback.png" width="620"></p>
-<p class="cap">Screenshot 11. Feedback Loop: what Sentinel has learned. Retry for payment 504 failed for three orders in a row, so it stopped and asks a person; retry for inventory 503 keeps working and stays automatic.</p>
+<p class="cap">Screenshot 12. Feedback Loop: what Sentinel has learned. Retry for payment 504 failed for three orders in a row, so it stopped and asks a person; retry for inventory 503 keeps working and stays automatic.</p>
 
 <h2>3. Identification of Critical Components</h2>
 <ul>
@@ -507,7 +509,7 @@
 <li><b>Stage watcher:</b> the only detector for orders that hang without ever reporting back.</li>
 <li><b>Storage and audit:</b> the record that lets every decision be explained afterwards.</li>
 </ul>
-<p>Each has unit tests (140 in total, all passing on 10 Dec 2026) and is exercised by the evaluation harness.</p>
+<p>Each has unit tests (141 in total, all passing on 10 Dec 2026) and is exercised by the evaluation harness.</p>
 
 <h2>4. Review Comments on Architectural POC</h2>
 <table class="grid">

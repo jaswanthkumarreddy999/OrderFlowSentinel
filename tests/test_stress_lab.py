@@ -104,3 +104,35 @@ def test_every_stress_order_has_its_own_customer_with_a_high_credit_limit():
                  for o in wave_orders("105233", w, 50, cfg, random.Random(w))]
     assert len(set(customers)) == 500                      # no two look like duplicates
     assert all(CREDIT_LIMITS[c] > 10_000 for c in customers)
+
+
+def test_a_finished_run_keeps_its_scores_after_sentinel_is_cleared(monkeypatch):
+    import asyncio
+    from simulator import stress_api
+
+    wave = {"n": 1, "orders": ["LABX-W01-000"], "values": {"LABX-W01-000": 100.0},
+            "faults": [], "settled": 1.0}
+    live = {"caught": 1}
+
+    def fake_stats(w, *a, **k):
+        keys = ("orders", "completed", "failures", "caught", "fixed", "asked", "new_questions",
+                "unsafe", "skipped_retries", "ai_calls", "reused", "rules", "orders_at_risk",
+                "orders_saved", "value_at_risk", "value_saved", "not_accepted")
+        return {k: (live["caught"] if k in ("caught", "failures") else 0) for k in keys}
+
+    class Quiet:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def get(self, *a, **k): raise RuntimeError("offline")
+
+    monkeypatch.setattr(stress_api, "wave_stats", fake_stats)
+    monkeypatch.setattr(stress_api.httpx, "AsyncClient", Quiet)
+    monkeypatch.setattr(stress_api, "_run", {"id": "X", "running": False, "phase": "finished",
+                                             "sent": 1, "total": 1, "config": {}, "started": 0,
+                                             "finished": 1, "waves": [wave]})
+    first = asyncio.run(stress_api.status())
+    assert first["totals"]["caught"] == 1 and not first.get("kept")
+    live["caught"] = 0                                    # Sentinel's data cleared
+    after = asyncio.run(stress_api.status())
+    assert after["totals"]["caught"] == 1 and after["kept"] is True

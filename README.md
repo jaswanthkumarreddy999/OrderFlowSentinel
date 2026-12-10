@@ -380,13 +380,17 @@ OrderFlowSentinel/
 ├── Dockerfile, docker-compose.yml
 ├── sentinel/                 THE PRODUCT — never imports simulator/ or evaluation/
 │   ├── config.py             service URLs, SLAs, operator key (env-overridable: OFS_URL_<SERVICE>)
-│   ├── api/                  FastAPI app + routes: telemetry, dashboard, operator
+│   ├── api/                  FastAPI app + routes: telemetry (single and batched), dashboard, operator
 │   ├── pipeline.py           detect → diagnose → policy → recover → record, stage-watcher loop
+│   ├── incidents.py          finishing an incident once a person answers YES/NO
+│   ├── impact.py             orders and money at risk, per incident
+│   ├── http_pool.py          shared keep-alive connections for Sentinel's own calls
 │   ├── state.py              in-memory views (rebuilt from SQLite on start-up)
 │   ├── telemetry/            event models, per-order timelines
 │   ├── detection/            failure detector, stage watcher (learned baselines)
 │   ├── analysis/             LLM root-cause agent, rule knowledge base, clustering
-│   ├── resolution/           policy engine, resolution engine, actions/ (one file per action)
+│   ├── resolution/           policy engine, resolution engine, autonomy (risk limits),
+│   │                         address reading, actions/ (one file per action)
 │   ├── feedback/             outcome statistics
 │   ├── llm.py, llm_check.py  provider chain (Claude → Gemini → rules), pre-demo key check
 │   ├── llm_memory.py         saved LLM answers, replayed when no provider can answer
@@ -396,15 +400,17 @@ OrderFlowSentinel/
 │   ├── services/             gateway, OMS, inventory (×2), payment, provisioning, notification
 │   ├── fault_injector.py     20 named faults (port 8010)
 │   ├── demo_api.py           live scenario walkthroughs, served by the fault injector
+│   ├── stress_api.py         the Stress Test tab's runner (waves of orders, scored per wave)
 │   ├── scenarios.py          the 21 scenarios, ranked by frequency and value
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
-├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    140 unit tests, including an architecture guard
+├── evaluation/               run_eval.py (scenarios), stress_test.py (multi-fault), scoring.py
+├── tests/                    141 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
-└── docs/                     architecture document, pitch deck and script
+├── .github/workflows/ci.yml  lint and tests on every push
+└── docs/                     architecture document (.docx, .pdf), pitch deck
     ├── architecture/         document source, diagram generator, screenshots
-    └── pitch/                deck and script generators
+    └── pitch/                deck generator
 ```
 
 Sentinel talks to the pipeline only over HTTP: services send telemetry to `POST /telemetry/events` (batched; `/telemetry/event` takes one),
