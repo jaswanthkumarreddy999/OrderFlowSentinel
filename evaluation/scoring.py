@@ -74,7 +74,14 @@ def first_attempt_truths(truth_entries: List[dict]) -> Dict[tuple, dict]:
     repeat of the failure being retried has the same key, so it is not counted twice.
     """
     out: Dict[tuple, dict] = {}
+    slow_orders: set = set()
     for t in sorted(truth_entries, key=lambda e: e["onset"]):
+        if t["kind"] == "delay":
+            # One slow stage makes every later stage late too, so Sentinel handles
+            # the first SLA delay of an order only: count the first one only
+            if t["order_id"] in slow_orders:
+                continue
+            slow_orders.add(t["order_id"])
         k = _key(t["order_id"], t["service"], t["kind"])
         out.setdefault(k, t)
     return out

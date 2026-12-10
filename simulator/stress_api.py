@@ -17,7 +17,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from evaluation.scoring import score
-from simulator.config import FAULTABLE_SERVICES, INJECTOR_URL, SENTINEL_URL, SERVICE_URLS
+from simulator.config import (FAULTABLE_SERVICES, INJECTOR_URL, PRODUCT_PRICES, SENTINEL_URL,
+                              SERVICE_URLS)
 
 router = APIRouter(tags=["stress"])
 
@@ -26,17 +27,18 @@ CLEAN = ["12 MG Road, Mumbai 400001", "45 Connaught Place, Delhi 110001",
 WRONG_PINCODE = ["123 Main St, Nellore, 400001", "9 Temple Road, Tirupati, 110001",
                  "5 Station Road, Vijayawada, 560001"]
 PRODUCTS = ["PROD_001", "PROD_002", "PROD_003"]
-# Every order gets its own customer (CUST_004-999, all with high credit limits):
+# Every order gets its own customer (CUST_004-9999, all with high credit limits):
 # the same customer ordering the same product twice within minutes is what
 # Sentinel treats as a duplicate submission, so shared customers would fake those.
-FIRST_CUSTOMER, LAST_CUSTOMER = 4, 999
+FIRST_CUSTOMER, LAST_CUSTOMER = 4, 9999
 # Faults the random mode draws from by default: the ones Sentinel can work on
 # without waiting minutes (no slow-stage faults) or needing a set-up first order
 DEFAULT_POOL = ["payment_504", "payment_500", "payment_401", "payment_lost_response",
                 "inventory_503", "inventory_429", "inventory_stockout", "oms_500",
                 "provisioning_504", "provisioning_address", "provisioning_no_engineer",
                 "provisioning_no_courier", "notification_500"]
-MAX_ORDERS = 500
+MAX_ORDERS = 2000
+MAX_AT_ONCE = 1000
 
 
 class FaultPick(BaseModel):
@@ -46,7 +48,7 @@ class FaultPick(BaseModel):
 
 class StressConfig(BaseModel):
     orders: int = Field(40, ge=1, le=MAX_ORDERS)
-    per_wave: int = Field(10, ge=1, le=100)         # orders sent together; faults change per wave
+    per_wave: int = Field(10, ge=1, le=MAX_AT_ONCE)  # orders sent together; faults change per wave
     mode: str = "fixed"                             # "fixed" | "random"
     faults: List[FaultPick] = []                    # fixed mode: on for every wave
     pool: List[str] = []                            # random mode: faults to draw from
@@ -91,7 +93,7 @@ def plan_wave(cfg: StressConfig, rng: random.Random) -> List[dict]:
 
 
 def customer_for(run_id: str, index: int) -> str:
-    """A different customer for each order of a run (up to 996 orders)."""
+    """A different customer for each order of a run (up to 9,996 orders)."""
     span = LAST_CUSTOMER - FIRST_CUSTOMER + 1
     start = int(run_id) % span if run_id.isdigit() else 0
     return f"CUST_{FIRST_CUSTOMER + (start + index) % span:03d}"
@@ -109,6 +111,7 @@ def wave_orders(run_id: str, w: int, n: int, cfg: StressConfig, rng: random.Rand
 
 
 async def _settle(client: httpx.AsyncClient, timeout: float = 90.0):
+    # A big wave takes longer to work through: allow more time for more orders
     """Wait until Sentinel has finished handling everything in flight."""
     start, quiet_since = time.time(), None
     while time.time() - start < timeout:
@@ -158,6 +161,8 @@ async def _drive(cfg: StressConfig):
                 size = min(cfg.per_wave, cfg.orders - _run["sent"])
                 orders = wave_orders(_run["id"], w, size, cfg, rng)
                 wave = {"n": w, "faults": faults, "orders": [o["order_id"] for o in orders],
+                        "values": {o["order_id"]: PRODUCT_PRICES.get(o["product_id"], 0.0)
+                                   * o["quantity"] for o in orders},
                         "started": time.time()}
                 _run["waves"].append(wave)
                 _run["phase"] = f"wave {w} of {n_waves}: switching faults"
@@ -167,15 +172,26 @@ async def _drive(cfg: StressConfig):
                                       params={"rate": f["rate"], "seed": rng.randint(1, 10**6)})
                 _run["phase"] = f"wave {w} of {n_waves}: {size} orders at once"
 
-                async def place(o):
+                wave["not_accepted"] = 0
+
+                async def place(c, o):
+                    # Failures inside the pipeline are what the test is about; an order
+                    # the gateway never took in is a problem with the test bench
                     try:
-                        await client.post(f"{SERVICE_URLS['api_gateway']}/order", json=o)
+                        r = await c.post(f"{SERVICE_URLS['api_gateway']}/order", json=o)
+                        if r.status_code >= 500 and "order_id" not in r.text:
+                            wave["not_accepted"] += 1
                     except Exception:
-                        pass
-                await asyncio.gather(*[place(o) for o in orders])
+                        wave["not_accepted"] += 1
+                # Its own client with room for the whole wave, so "at once" means at once
+                async with httpx.AsyncClient(timeout=300.0, limits=httpx.Limits(
+                        max_connections=size, max_keepalive_connections=min(size, 100))) as burst:
+                    t_send = time.time()
+                    await asyncio.gather(*[place(burst, o) for o in orders])
+                    wave["send_s"] = round(time.time() - t_send, 2)
                 _run["sent"] += size
                 _run["phase"] = f"wave {w} of {n_waves}: Sentinel is handling the failures"
-                await _settle(client)
+                await _settle(client, timeout=90.0 + size * 0.3)
                 wave["settled"] = time.time()
                 wave["learned"] = await _snapshot(client)
                 if w < n_waves and cfg.gap_s:
@@ -199,7 +215,7 @@ async def catalogue():
     cat = _catalogue()
     return {"faults": [{"id": k, "service": v["service"], "description": v["description"]}
                        for k, v in cat.items()],
-            "default_pool": DEFAULT_POOL, "max_orders": MAX_ORDERS}
+            "default_pool": DEFAULT_POOL, "max_orders": MAX_ORDERS, "max_at_once": MAX_AT_ONCE}
 
 
 @router.post("/stress/start")
@@ -249,6 +265,13 @@ def wave_stats(wave: dict, incidents: List[dict], truth: List[dict], activated: 
     seen_questions |= questions
     ai_calls = sum(1 for r in rcs if r.get("source") not in (None, "rules")
                    and not r.get("cached") and not r.get("replayed"))
+    # Orders a failure stopped (not a slow stage, not a duplicate copy): without
+    # Sentinel each waits for a person to notice it. Saved = activated anyway.
+    stopped = {i["failure"]["order_id"] for i in inc if i["failure"].get("failure_type") != "delay"}
+    stopped -= {i["failure"]["order_id"] for i in inc
+                if (i.get("resolution") or {}).get("action") == "close_duplicate"}
+    values = wave.get("values") or {}
+    saved = stopped & activated
     reused = sum(1 for r in rcs if r.get("cached") or r.get("replayed"))
     return {
         "n": wave["n"], "faults": wave["faults"], "orders": len(ids),
@@ -264,6 +287,10 @@ def wave_stats(wave: dict, incidents: List[dict], truth: List[dict], activated: 
         "skipped_retries": sum(1 for i in inc if (i.get("policy") or {}).get("policy_id") == "learned"),
         "ai_calls": ai_calls, "reused": reused,
         "rules": sum(1 for r in rcs if r.get("source") == "rules"),
+        "orders_at_risk": len(stopped), "orders_saved": len(saved),
+        "value_at_risk": round(sum(values.get(o, 0.0) for o in stopped), 2),
+        "value_saved": round(sum(values.get(o, 0.0) for o in saved), 2),
+        "send_s": wave.get("send_s"), "not_accepted": wave.get("not_accepted", 0),
         "diagnosis_ms": round(sum(diag) / len(diag) * 1000) if diag else None,
         "handle_s": round(sum(handle) / len(handle), 2) if handle else None,
         "learned": wave.get("learned"),
@@ -301,7 +328,10 @@ async def status():
     mine = {o for w in _run["waves"] for o in w["orders"]}
     tot = {k: sum((w[k] or 0) for w in waves) for k in
            ("orders", "completed", "failures", "caught", "fixed", "asked", "new_questions",
-            "unsafe", "skipped_retries", "ai_calls", "reused", "rules")}
+            "unsafe", "skipped_retries", "ai_calls", "reused", "rules", "orders_at_risk",
+            "orders_saved", "value_at_risk", "value_saved", "not_accepted")}
+    tot["value_at_risk"] = round(tot["value_at_risk"], 2)
+    tot["value_saved"] = round(tot["value_saved"], 2)
     tot["double_charged"] = len([o for o in dup if o in mine])
     return {"run_id": _run["id"], "running": _run["running"], "phase": _run["phase"],
             "sent": _run["sent"], "total": _run["total"], "config": _run["config"],

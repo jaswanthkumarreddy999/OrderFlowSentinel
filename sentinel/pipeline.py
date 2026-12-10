@@ -36,8 +36,20 @@ def _guard_key(failure: DetectedFailure) -> tuple:
     return (failure.order_id, failure.service, failure.failure_type.value)
 
 
-async def ingest(event: OrderEvent):
-    """Record one telemetry event, learn from it, and handle any failure it reveals."""
+# Failures being handled in the background. Sentinel answers each telemetry event
+# as soon as it is recorded and checked, so a slow diagnosis or a retry never holds
+# up the service that reported it (a monitor must not slow the pipeline it watches).
+_background: set = set()
+
+
+def handling() -> int:
+    """Failures detected whose handling has not started yet (for the in-flight count)."""
+    return sum(1 for t in _background if not t.done())
+
+
+async def ingest(event: OrderEvent, wait: bool = False):
+    """Record one telemetry event, learn from it, and handle any failure it reveals.
+    The failure is handled in the background unless `wait` is set."""
     collector.record(event)
     watcher.observe_event(event)
 
@@ -51,9 +63,16 @@ async def ingest(event: OrderEvent):
             cache["order_value"] = event.amount
 
     order_events = collector.get_order_events(event.order_id)
-    failure = detector.inspect(event, order_events)
+    failure, by = detector.inspect(event, order_events), "detector"
+    if failure is None:
+        failure, by = watcher.check_handoff(event, order_events), "stage_watcher"
     if failure:
-        await handle_failure(failure, order_events)
+        if wait:
+            await handle_failure(failure, order_events, detected_by=by)
+            return
+        task = asyncio.create_task(handle_failure(failure, list(order_events), detected_by=by))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
 
 
 async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent],

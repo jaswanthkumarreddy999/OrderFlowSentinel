@@ -12,6 +12,8 @@ from pydantic import BaseModel
 import os
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS, idempotency_key
 from simulator.services.common import (
+    pooled,
+    handoff_headers,
     emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests
 )
 
@@ -127,11 +129,12 @@ async def check_inventory(order: OrderPayload, request: Request):
     STOCK[order.product_id] = available - order.quantity
     downstream_start = time.time()
     try:
-        async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["payment"] + 10) as client:
+        async with pooled(timeout=SLA_THRESHOLDS["payment"] + 10) as client:
             resp = await client.post(
                 f"{SERVICE_URLS['payment']}/charge",
                 json=order.model_dump(),
-                headers={"Idempotency-Key": idempotency_key(order.order_id, "payment")},
+                headers={"Idempotency-Key": idempotency_key(order.order_id, "payment"),
+                         **handoff_headers(SERVICE, start)},
             )
             result = resp.json()
     except httpx.TimeoutException:

@@ -517,6 +517,19 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .st-fact .st-big{font-family:var(--display);font-weight:700;color:var(--brand);font-size:.95rem}
 .st-ftag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.62rem;margin:1px 3px 1px 0;background:var(--surface-2);color:var(--muted);white-space:nowrap}
 .st-ftag b{color:var(--text);font-weight:600}
+.st-assume{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+@media(max-width:1300px){.st-assume{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:700px){.st-assume{grid-template-columns:1fr 1fr}}
+.st-assume .field{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.st-assume .field label{width:100%;margin-bottom:2px;font-size:.6rem;min-height:2.4em;display:flex;align-items:flex-end}
+.st-assume .field input{flex:1;min-width:0;padding:7px 9px!important;font-size:.78rem!important}
+.st-assume .field span{font-size:.76rem;color:var(--muted)}
+.st-money .kv{font-size:1.25rem}
+.st-project{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--brand-soft);border:1px solid rgba(2,245,118,.25);font-size:.8rem;color:var(--text);line-height:1.6}
+.st-project:empty{display:none}
+.st-proj-v{color:var(--brand);font-family:var(--display)}
+.st-note{margin-top:12px;font-size:.68rem;color:var(--dim);line-height:1.6}
+.st-note b{color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
@@ -1050,10 +1063,10 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
           <div class="form-title"><span data-i="flask"></span>Set up a run</div>
           <div class="st-presets" id="st-presets"></div>
           <div class="st-row">
-            <div class="field"><label>Orders</label><input type="number" id="st-orders" min="1" max="500" value="100">
-              <div class="st-quick"><button onclick="stSet('st-orders',20)">20</button><button onclick="stSet('st-orders',50)">50</button><button onclick="stSet('st-orders',100)">100</button><button onclick="stSet('st-orders',250)">250</button><button onclick="stSet('st-orders',500)">500</button></div></div>
-            <div class="field"><label>Orders per wave</label><input type="number" id="st-wave" min="1" max="100" value="10">
-              <div class="st-quick"><button onclick="stSet('st-wave',5)">5</button><button onclick="stSet('st-wave',10)">10</button><button onclick="stSet('st-wave',25)">25</button><button onclick="stSet('st-wave',50)">50</button></div></div>
+            <div class="field"><label>Orders</label><input type="number" id="st-orders" min="1" max="2000" value="100">
+              <div class="st-quick"><button onclick="stSet('st-orders',50)">50</button><button onclick="stSet('st-orders',100)">100</button><button onclick="stSet('st-orders',500)">500</button><button onclick="stSet('st-orders',1000)">1k</button><button onclick="stSet('st-orders',2000)">2k</button></div></div>
+            <div class="field"><label>Orders per wave</label><input type="number" id="st-wave" min="1" max="1000" value="10">
+              <div class="st-quick"><button onclick="stSet('st-wave',10)">10</button><button onclick="stSet('st-wave',50)">50</button><button onclick="stSet('st-wave',100)">100</button><button onclick="stSet('st-wave',500)">500</button><button onclick="stSet('st-wave',1000)">1k</button></div></div>
           </div>
           <div class="seg" id="st-mode">
             <button class="on" onclick="stMode('random')">Random faults every wave</button>
@@ -1099,6 +1112,31 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
                 <div class="kpi pu"><div class="kv" id="sk-ai">–</div><div class="kl">AI calls</div><div class="st-sub" id="sk-ai-s"></div></div>
                 <div class="kpi gr"><div class="kv" id="sk-unsafe">–</div><div class="kl">Unsafe actions</div><div class="st-sub" id="sk-unsafe-s"></div></div>
               </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="ph"><div class="pt"><span data-i="bars"></span>What it is worth to the business</div><span style="font-size:.72rem">from this run's real results · assumptions editable</span></div>
+            <div class="pb">
+              <div class="st-assume">
+                <div class="field"><label>Stalled orders customers cancel</label><input type="number" id="sm-cancel" min="0" max="100" value="30"><span>%</span></div>
+                <div class="field"><label>Gross margin</label><input type="number" id="sm-margin" min="0" max="100" value="25"><span>%</span></div>
+                <div class="field"><label>Cost to handle a failure by hand</label><span>₹</span><input type="number" id="sm-ticket" min="0" value="250"></div>
+                <div class="field"><label>Cost of one AI call</label><span>₹</span><input type="number" id="sm-ai" min="0" step="0.01" value="0.10"></div>
+                <div class="field"><label>Orders a month (projection)</label><input type="number" id="sm-volume" min="0" step="10000" value="100000"></div>
+                <div class="field"><label>Orders that hit a failure in real life</label><input type="number" id="sm-failrate" min="0" max="100" step="0.5" value="5"><span>%</span></div>
+              </div>
+              <div class="st-kpis st-money" style="margin-top:14px">
+                <div class="kpi bl"><div class="kv" id="sm-moving">–</div><div class="kl">Order value kept moving</div><div class="st-sub" id="sm-moving-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sm-revenue">–</div><div class="kl">Revenue protected</div><div class="st-sub" id="sm-revenue-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sm-profit">–</div><div class="kl">Profit protected</div><div class="st-sub" id="sm-profit-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sm-ops">–</div><div class="kl">Support cost avoided</div><div class="st-sub" id="sm-ops-s"></div></div>
+                <div class="kpi pu"><div class="kv" id="sm-aicost">–</div><div class="kl">AI cost</div><div class="st-sub" id="sm-aicost-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sm-net">–</div><div class="kl">Added to profit</div><div class="st-sub" id="sm-net-s"></div></div>
+              </div>
+              <div class="st-project" id="sm-project"></div>
+              <div class="st-chart" id="stc-money" style="margin-top:14px"><h4>Added to profit, running total</h4><div class="st-cap">Rupees, after each wave: grows with every order Sentinel keeps moving and every failure nobody had to handle by hand.</div><div class="st-svg"></div><div class="st-tip"></div></div>
+              <div class="st-note">How it is worked out: <b>order value kept moving</b> is the value of orders a failure stopped that still completed. Without Sentinel each waits for a person to notice it, and some customers cancel: <b>revenue protected</b> = that value × the cancel rate; <b>profit protected</b> = revenue protected × gross margin. <b>Support cost avoided</b>: without Sentinel every failure is a ticket someone handles by hand; with it, people only answer Sentinel's questions, one per group of orders. <b>Added to profit</b> = profit protected + support cost avoided − AI cost.</div>
             </div>
           </div>
 
@@ -2310,6 +2348,10 @@ const ST_PRESETS = [
    cfg:{orders:60, per_wave:20, mode:'fixed', picks:{oms:['oms_500',30], inventory:['inventory_503',30], payment:['payment_504',30], provisioning:['provisioning_504',30], notification:['notification_500',30]}, pin:0, gap:1, fresh:true}},
   {label:'Load burst', desc:'250 orders, 50 at once, 2–4 random faults, some wrong pincodes',
    cfg:{orders:250, per_wave:50, mode:'random', min:2, max:4, rates:'10-30', pin:10, gap:0.5, fresh:true}},
+  {label:'1,000 at once', desc:'1,000 orders in a single burst, 2–4 random faults',
+   cfg:{orders:1000, per_wave:1000, mode:'random', min:2, max:4, rates:'10-30', pin:5, gap:1, fresh:true}},
+  {label:'Peak day', desc:'2,000 orders, 500 at a time, new random faults each wave',
+   cfg:{orders:2000, per_wave:500, mode:'random', min:1, max:4, rates:'10-40', pin:5, gap:1, fresh:true}},
 ];
 let ST = {mode:'random', picks:{}, pool:new Set(), defaultPool:[], cat:null, timer:null, data:null};
 
@@ -2322,6 +2364,7 @@ async function loadStress(){
     const c = await injectorApi('/stress/catalogue');
     if (!c) { stMsg('The fault injector (port 8010) is not reachable. Start everything with py run.py.'); return; }
     ST.cat = c.faults; ST.defaultPool = c.default_pool; ST.pool = new Set(c.default_pool);
+    smInit();
     $('st-presets').innerHTML = ST_PRESETS.map((p,i) => `<button class="st-preset" onclick="stPreset(${i})"><b>${esc(p.label)}</b><span>${esc(p.desc)}</span></button>`).join('');
     renderStFaults();
   }
@@ -2376,8 +2419,8 @@ function readStress(){
   const seed = parseInt($('st-seed').value, 10);
   const clampRate = v => Math.max(5, Math.min(100, v)) / 100;
   return {
-    orders: Math.max(1, Math.min(500, Math.round(num('st-orders', 40)))),
-    per_wave: Math.max(1, Math.min(100, Math.round(num('st-wave', 10)))),
+    orders: Math.max(1, Math.min(2000, Math.round(num('st-orders', 40)))),
+    per_wave: Math.max(1, Math.min(1000, Math.round(num('st-wave', 10)))),
     mode: ST.mode,
     faults: Object.values(ST.picks).map(p => ({id:p.id, rate:p.rate/100})),
     pool: [...ST.pool],
@@ -2433,10 +2476,10 @@ function renderStress(d){
   $('st-runid').textContent = `run ${d.run_id} · ${d.config.mode === 'random' ? 'random faults' : 'picked faults'} · ${nWaves} waves`;
   $('st-phase').innerHTML = `${running ? '<b style="color:var(--brand)">Running</b> · ' : ''}${esc(d.phase)} · ${d.sent} of ${d.total} orders sent`;
   $('st-bar').style.width = `${Math.round(d.sent / d.total * 100)}%`;
-  $('sk-done').textContent = `${stNum(t.completed)}/${stNum(t.orders)}`;
-  $('sk-done-s').textContent = 'activated end to end';
-  $('sk-caught').textContent = `${stNum(t.caught)}/${stNum(t.failures)}`;
-  $('sk-caught-s').textContent = t.failures ? `${stPct(t.caught, t.failures)}% of real failures` : 'no failures yet';
+  $('sk-done').textContent = stNum(t.completed);
+  $('sk-done-s').textContent = `of ${stNum(t.orders)} activated end to end` + (t.not_accepted ? ` · ${stNum(t.not_accepted)} never accepted by the gateway` : '');
+  $('sk-caught').textContent = stNum(t.caught);
+  $('sk-caught-s').textContent = t.failures ? `of ${stNum(t.failures)} real failures (${stPct(t.caught, t.failures)}%)` : 'no failures yet';
   $('sk-fixed').textContent = stNum(t.fixed);
   $('sk-fixed-s').textContent = t.caught ? `${stPct(t.fixed, t.caught)}% with nobody bothered` : '';
   $('sk-asked').textContent = stNum(t.new_questions);
@@ -2466,6 +2509,7 @@ function renderStress(d){
   stStack('stc-ai', waves);
   stLine('stc-handle', waves, 'handle_s', v => `${(+v).toFixed(2)} s`);
   renderStLearn(waves, t);
+  renderMoney(d);
 }
 
 function renderStLearn(waves, t){
@@ -2578,6 +2622,89 @@ function stStack(id, waves){
   for (let i = 0; i < n; i += step) s += `<text x="${bx(i)}" y="${ST_H - 8}" text-anchor="middle" font-size="9" fill="#5E6888">W${i + 1}</text>`;
   $(id).querySelector('.st-svg').innerHTML = `<svg viewBox="0 0 ${ST_W} ${ST_H}" role="img" aria-label="AI calls and reused answers per wave">${s}</svg>`;
   stHover(id, waves, w => `<b>Wave ${w.n}</b><br><span style="color:#A899FF">■</span> ${w.ai_calls} new AI call${w.ai_calls === 1 ? '' : 's'}<br><span style="color:#2BC97A">■</span> ${w.reused} reused answer${w.reused === 1 ? '' : 's'}${w.rules ? `<br>${w.rules} by rules` : ''}`);
+}
+
+// ── Stress Test: what a run is worth ───────────────────────────────────────
+const SM_FIELDS = ['sm-cancel', 'sm-margin', 'sm-ticket', 'sm-ai', 'sm-volume', 'sm-failrate'];
+const inr = v => '₹' + Math.round(v).toLocaleString('en-IN');
+function inrShort(v){
+  const a = Math.abs(v), sign = v < 0 ? '−' : '';
+  if (a >= 1e7) return `${sign}₹${(a / 1e7).toFixed(a >= 1e8 ? 0 : 2)} Cr`;
+  if (a >= 1e5) return `${sign}₹${(a / 1e5).toFixed(a >= 1e6 ? 1 : 2)} L`;
+  return sign + inr(a);
+}
+function smAssumptions(){
+  const v = id => { const x = parseFloat($(id).value); return isNaN(x) || x < 0 ? 0 : x; };
+  return {cancel: Math.min(100, v('sm-cancel')) / 100, margin: Math.min(100, v('sm-margin')) / 100,
+          ticket: v('sm-ticket'), ai: v('sm-ai'), volume: v('sm-volume'),
+          failrate: Math.min(100, v('sm-failrate')) / 100};
+}
+function smWorth(t, a){
+  const revenue = (t.value_saved || 0) * a.cancel;
+  const profit = revenue * a.margin;
+  const tickets = Math.max(0, (t.caught || 0) - (t.new_questions || 0));
+  const ops = tickets * a.ticket;
+  const ai = (t.ai_calls || 0) * a.ai;
+  return {revenue, profit, tickets, ops, ai, net: profit + ops - ai};
+}
+function smInit(){
+  try {
+    const saved = JSON.parse(localStorage.getItem('ofs-stress-money') || '{}');
+    SM_FIELDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
+  } catch {}
+  SM_FIELDS.forEach(id => $(id).addEventListener('input', () => {
+    try { localStorage.setItem('ofs-stress-money', JSON.stringify(Object.fromEntries(SM_FIELDS.map(f => [f, $(f).value])))); } catch {}
+    if (ST.data) renderMoney(ST.data);
+  }));
+}
+function renderMoney(d){
+  if (!d.run_id) return;
+  const t = d.totals || {}, a = smAssumptions(), m = smWorth(t, a), waves = d.waves || [];
+  $('sm-moving').textContent = inrShort(t.value_saved || 0);
+  $('sm-moving-s').textContent = `${stNum(t.orders_saved)} of ${stNum(t.orders_at_risk)} stopped orders completed`;
+  $('sm-revenue').textContent = inrShort(m.revenue);
+  $('sm-revenue-s').textContent = `${Math.round(a.cancel * 100)}% of the value kept moving`;
+  $('sm-profit').textContent = inrShort(m.profit);
+  $('sm-profit-s').textContent = `at ${Math.round(a.margin * 100)}% gross margin`;
+  $('sm-ops').textContent = inrShort(m.ops);
+  $('sm-ops-s').textContent = `${stNum(m.tickets)} tickets nobody had to handle`;
+  $('sm-aicost').textContent = inrShort(m.ai);
+  $('sm-aicost-s').textContent = `${stNum(t.ai_calls)} calls; ${stNum(t.reused)} answers reused free`;
+  $('sm-net').textContent = inrShort(m.net);
+  $('sm-net-s').textContent = t.orders ? `${inr(m.net / t.orders)} per order sent` : '';
+  // A stress test fails far more orders than real life does, so project per failure
+  // handled, at a realistic failure rate, not per order of this run
+  const perFailure = t.caught ? m.net / t.caught : 0;
+  const failures = a.volume * a.failrate;
+  $('sm-project').innerHTML = t.caught && a.volume && a.failrate ? `At <b>${stNum(Math.round(a.volume))} orders a month</b>, if
+    <b>${+(a.failrate * 100).toFixed(1)}%</b> hit a failure (${stNum(Math.round(failures))} failures), Sentinel adds about
+    <b class="st-proj-v">${inrShort(perFailure * failures)} a month</b> to profit, <b class="st-proj-v">${inrShort(perFailure * failures * 12)} a year</b>
+    <span style="color:var(--dim)">(${inr(perFailure)} per failure handled in this run × ${stNum(Math.round(failures))}; a projection from ${stNum(t.caught)} test failures, not a measurement)</span>` : '';
+
+  // Running total after each wave
+  let run = {value_saved: 0, caught: 0, new_questions: 0, ai_calls: 0};
+  const series = waves.map(w => {
+    run = {value_saved: run.value_saved + (w.value_saved || 0), caught: run.caught + (w.caught || 0),
+           new_questions: run.new_questions + (w.new_questions || 0), ai_calls: run.ai_calls + (w.ai_calls || 0)};
+    return {w, net: smWorth(run, a).net};
+  });
+  if (!series.length) return stEmpty('stc-money', 'Appears after the first wave');
+  const n = series.length, max = stNice(Math.max(1, ...series.map(p => p.net)));
+  const f = stFrame(n, max, v => inrShort(v).replace('₹', ''));
+  const pts = series.map((p, i) => `${f.x(i).toFixed(1)},${f.y(Math.max(0, p.net)).toFixed(1)}`);
+  let s = f.g + stTicksX(n, f.x);
+  if (n > 1) s += `<path d="M${f.x(0)},${f.y(0)} L${pts.join(' L')} L${f.x(n - 1)},${f.y(0)} Z" fill="rgba(11,165,90,.14)"/>`;
+  s += `<path d="M${pts.join(' L')}" fill="none" stroke="#0BA55A" stroke-width="2" stroke-linejoin="round"/>`;
+  series.forEach((p, i) => s += `<circle cx="${f.x(i)}" cy="${f.y(Math.max(0, p.net))}" r="4" fill="#0BA55A" stroke="#0E1430" stroke-width="2"/>`);
+  const last = series[n - 1];
+  s += `<text x="${Math.min(f.x(n - 1), ST_W - ST_PAD.r - 2)}" y="${Math.max(f.y(Math.max(0, last.net)) - 8, 9)}" text-anchor="${n > 1 ? 'end' : 'middle'}" font-size="10" font-weight="700" fill="#E8EBF4">${inrShort(last.net)}</text>`;
+  const colW = n === 1 ? f.iw : f.iw / (n - 1);
+  series.forEach((p, i) => {
+    s += `<line class="st-cross" data-i="${i}" x1="${f.x(i)}" x2="${f.x(i)}" y1="${ST_PAD.t}" y2="${ST_H - ST_PAD.b}" stroke="#5E6888" stroke-dasharray="3 3" style="opacity:0"/>`;
+    s += `<rect class="st-hit" data-i="${i}" data-cx="${f.x(i)}" x="${f.x(i) - colW / 2}" y="0" width="${colW}" height="${ST_H}" fill="transparent"/>`;
+  });
+  $('stc-money').querySelector('.st-svg').innerHTML = `<svg viewBox="0 0 ${ST_W} ${ST_H}" role="img" aria-label="Added to profit, running total after each wave">${s}</svg>`;
+  stHover('stc-money', series.map(p => ({...p.w, _net: p.net})), w => `<b>After wave ${w.n}</b><br>added to profit so far: <b>${inrShort(w._net)}</b><br>this wave: ${inr(w.value_saved || 0)} kept moving, ${stNum(w.orders_saved)} of ${stNum(w.orders_at_risk)} stopped orders completed`);
 }
 
 // Deep links: #<tab> opens that tab (e.g. #scenarios, #rootcause, #audit);

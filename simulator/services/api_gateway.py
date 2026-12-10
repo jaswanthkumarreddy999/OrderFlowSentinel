@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
 from simulator.config import PRODUCT_PRICES, SERVICE_URLS
-from simulator.services.common import emit_event
+from simulator.services.common import emit_event, pooled
 
 # End-to-end budget for the whole pipeline. Generous on purpose: per-stage SLA
 # breaches are detected by the stages themselves, so the gateway should not
@@ -64,7 +64,7 @@ async def place_order(req: OrderRequest):
     }
 
     try:
-        async with httpx.AsyncClient(timeout=PIPELINE_TIMEOUT) as client:
+        async with pooled(timeout=PIPELINE_TIMEOUT) as client:
             resp = await client.post(f"{SERVICE_URLS['oms']}/order", json=payload)
             result = resp.json()
     except httpx.TimeoutException:

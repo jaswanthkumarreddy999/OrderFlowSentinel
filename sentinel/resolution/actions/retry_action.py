@@ -3,10 +3,10 @@
 # Uses idempotency keys to prevent duplicate processing (e.g. double-charging).
 
 import asyncio
-import httpx
 from typing import Optional, Tuple
 from sentinel.telemetry.models import DetectedFailure, Resolution, ResolutionAction
 from sentinel.config import SERVICE_URLS, idempotency_key
+from sentinel.http_pool import pooled
 
 # Endpoint Sentinel calls to retry each service
 URL_MAP = {
@@ -69,7 +69,7 @@ async def call_with_backoff(
         if attempt > 1:
             await asyncio.sleep(2 ** (attempt - 2))   # 1s, 2s, ...
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with pooled(timeout=30.0) as client:
                 resp = await client.post(
                     url,
                     json=order_data,

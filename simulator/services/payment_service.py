@@ -8,6 +8,8 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel
 from simulator.config import PRODUCT_PRICES, SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
+    pooled,
+    handoff_headers,
     emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests, has_valid_token
 )
 
@@ -75,7 +77,7 @@ async def refund(payload: RefundPayload):
 # High credit limits so orders only fail when a fault is deliberately injected.
 # CUST_001-003 are the demo's customers; the rest are the Stress Test's, which
 # gives every order its own customer so no two orders look like duplicates.
-CREDIT_LIMITS = {f"CUST_{i:03d}": 99999.0 for i in range(1, 1000)}
+CREDIT_LIMITS = {f"CUST_{i:03d}": 99999.0 for i in range(1, 10000)}
 # Limit applied when the "credit" fault is injected (a customer on a low limit)
 LOW_CREDIT_LIMIT = 100.0
 
@@ -183,10 +185,11 @@ async def charge(order: OrderPayload, request: Request):
     # Charged (now or earlier) — call provisioning
     downstream_start = time.time()
     try:
-        async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["provisioning"] + 10) as client:
+        async with pooled(timeout=SLA_THRESHOLDS["provisioning"] + 10) as client:
             resp = await client.post(
                 f"{SERVICE_URLS['provisioning']}/activate",
-                json=order.model_dump()
+                json=order.model_dump(),
+                headers=handoff_headers(SERVICE, start),
             )
             result = resp.json()
     except httpx.TimeoutException:

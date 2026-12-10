@@ -8,6 +8,8 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
+    pooled,
+    handoff_headers,
     emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests
 )
 
@@ -92,10 +94,11 @@ async def receive_order(order: Order, request: Request):
     # --- Normal flow — call inventory ---
     downstream_start = time.time()
     try:
-        async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["inventory"] + 10) as client:
+        async with pooled(timeout=SLA_THRESHOLDS["inventory"] + 10) as client:
             resp = await client.post(
                 f"{SERVICE_URLS['inventory']}/check",
-                json=order.model_dump()
+                json=order.model_dump(),
+                headers=handoff_headers(SERVICE, start),
             )
             result = resp.json()
     except httpx.TimeoutException:

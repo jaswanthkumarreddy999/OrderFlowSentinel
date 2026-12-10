@@ -9,6 +9,8 @@ from fastapi import FastAPI, Request
 from pydantic import BaseModel
 from simulator.config import SERVICE_URLS, SLA_THRESHOLDS
 from simulator.services.common import (
+    pooled,
+    handoff_headers,
     emit_event, FaultState, TruthLog, make_router, stage_started, mark_recovery_requests
 )
 
@@ -320,10 +322,11 @@ async def activate(order: OrderPayload, request: Request):
         message = f"Your order is confirmed. Installation is booked for {slot}."
     downstream_start = time.time()
     try:
-        async with httpx.AsyncClient(timeout=SLA_THRESHOLDS["notification"]) as client:
+        async with pooled(timeout=SLA_THRESHOLDS["notification"]) as client:
             resp = await client.post(
                 f"{SERVICE_URLS['notification']}/send",
-                json={**order.model_dump(), "message": message}
+                json={**order.model_dump(), "message": message},
+                headers=handoff_headers(SERVICE, start),
             )
             notif_result = resp.json()
     except Exception as e:

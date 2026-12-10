@@ -18,12 +18,17 @@
 
 import math
 import time
+from collections import deque
 from typing import Dict, List, Optional
 
 from sentinel.telemetry.models import DetectedFailure, FailureType, OrderEvent
 from sentinel.config import SLA_THRESHOLDS
 
 PIPELINE = ["oms", "inventory", "payment", "provisioning", "notification"]
+LAG_SAMPLES = 500             # recent events used to measure telemetry lag
+LAG_WINDOW_S = 5.0            # only lag seen in the last few seconds counts
+MAX_LAG_ALLOWANCE_S = 15.0    # never wait longer than this before calling a breach
+LAG_ON_TIME_S = 0.2           # telemetry this late or less counts as on time
 
 # Events that end a stage's own work for that service
 COMPLETION_EVENTS = {
@@ -89,9 +94,29 @@ class StageWatcher:
         self.warnings: List[dict] = []
         self._warned: set = set()       # (order_id, service, stage_start)
         self._breached: set = set()
+        # How late telemetry is arriving: (arrived_at, seconds late) for recent events.
+        # Under a burst of orders "the next stage has started" can arrive seconds
+        # after it happened; until it does, the previous stage only LOOKS stuck.
+        self._lag: deque = deque(maxlen=LAG_SAMPLES)
+
+    # ── telemetry lag ─────────────────────────────────────────────────────
+    def lag_allowance(self, now: Optional[float] = None) -> float:
+        """Extra seconds to wait before calling a stage stuck: the worst lag seen in
+        the last few seconds (0 when telemetry is on time, as in normal running)."""
+        now = now or time.time()
+        recent = [late for at, late in self._lag if now - at <= LAG_WINDOW_S]
+        worst = max(recent, default=0.0)
+        if worst <= LAG_ON_TIME_S:        # telemetry on time: call a breach the moment it happens
+            return 0.0
+        # Lag climbs fast when a burst starts, faster than the events that would show
+        # it: allow twice the worst lag seen, plus a second
+        return min(2 * worst + 1.0, MAX_LAG_ALLOWANCE_S)
 
     # ── learning ──────────────────────────────────────────────────────────
     def observe_event(self, event: OrderEvent):
+        arrived = time.time()
+        if event.timestamp:
+            self._lag.append((arrived, max(0.0, arrived - event.timestamp)))
         if event.service in self.baselines and event.elapsed_seconds is not None \
                 and event.event in COMPLETION_EVENTS.get(event.service, set()):
             self.baselines[event.service].observe(event.elapsed_seconds)
@@ -121,9 +146,39 @@ class StageWatcher:
             return None
         return max(running, key=lambda st: st[1])   # the most recently started one
 
+    def check_handoff(self, event: OrderEvent, events: List[OrderEvent]) -> Optional[DetectedFailure]:
+        """
+        When a stage starts, the stage before it has handed the order on: if that
+        took longer than its limit, it is a breach. The new stage's event carries
+        trace context (which stage called it, and when that stage started), so the
+        hand-off is measured exactly even when events arrive out of order. This
+        catches a small overrun the in-flight scan let pass while it waited out
+        telemetry lag. Without trace context (e.g. a retry Sentinel made itself)
+        there is no hand-off to measure.
+        """
+        if event.event != "stage_started":
+            return None
+        ctx = event.extra or {}
+        prev, started = ctx.get("upstream"), ctx.get("upstream_started")
+        sla = SLA_THRESHOLDS.get(prev) if prev in PIPELINE else None
+        if not sla or not isinstance(started, (int, float)):
+            return None
+        took = event.timestamp - started
+        key = (event.order_id, prev, started)
+        if took < sla or key in self._breached:
+            return None
+        self._breached.add(key)
+        now = time.time()
+        return DetectedFailure(
+            order_id=event.order_id, failure_type=FailureType.DELAY, service=prev,
+            error_msg=(f"SLA breach: {prev} took {took:.1f}s to hand the order on "
+                       f"(limit {sla}s)"),
+            timestamp=now, onset_ts=started + sla, detected_at=now, fixable=False)
+
     def scan(self, orders: Dict[str, List[OrderEvent]], now: Optional[float] = None) -> List[DetectedFailure]:
         """Check every in-flight stage: raise early warnings, return SLA breaches."""
         now = now or time.time()
+        allowance = self.lag_allowance(now)
         breaches = []
         for order_id, events in orders.items():
             stage = self.in_flight(events)
@@ -137,7 +192,9 @@ class StageWatcher:
             key = (order_id, service, started)
             base = self.baselines[service]
 
-            if elapsed >= sla and key not in self._breached:
+            # The onset is still started + sla: waiting out the lag only delays the
+            # call, it does not move when the breach happened
+            if elapsed >= sla + allowance and key not in self._breached:
                 self._breached.add(key)
                 breaches.append(DetectedFailure(
                     order_id=order_id,
@@ -181,6 +238,7 @@ class StageWatcher:
         self.warnings.clear()
         self._warned.clear()
         self._breached.clear()
+        self._lag.clear()
 
 
 watcher = StageWatcher()

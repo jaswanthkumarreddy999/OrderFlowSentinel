@@ -20,7 +20,14 @@ class TelemetryCollector:
         self._all_events: List[OrderEvent] = []
 
     def record(self, event: OrderEvent):
-        self._events[event.order_id].append(event)
+        # Services send telemetry without waiting, so two services' events for the
+        # same order can arrive slightly out of order: keep each order's list in
+        # the order things happened (usually this is just an append)
+        events = self._events[event.order_id]
+        i = len(events)
+        while i and events[i - 1].timestamp > event.timestamp:
+            i -= 1
+        events.insert(i, event)
         self._all_events.append(event)
         # Keep memory bounded — keep last 2000 events
         if len(self._all_events) > 2000:

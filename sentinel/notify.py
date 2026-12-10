@@ -23,10 +23,10 @@ import time
 from collections import Counter
 from typing import Awaitable, Callable, Dict, List, Optional
 
-import httpx
 
 from sentinel import storage
 from sentinel.config import SERVICE_URLS
+from sentinel.http_pool import pooled
 
 ROLES = {
     "finance":    "Finance team",
@@ -82,7 +82,7 @@ async def tell_customer(order_id: str, message: str, order_data: Optional[dict] 
                "address": od.get("address", ""), "message": message}
     delivered = False
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        async with pooled(timeout=5.0) as client:
             r = await client.post(f"{SERVICE_URLS['notification']}/send", json=payload,
                                   headers={"X-Resubmit": "customer-update"})
             body = r.json() if r.content else {}

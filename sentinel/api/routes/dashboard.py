@@ -10,6 +10,7 @@ from sentinel.analysis.clustering import cluster
 from sentinel.detection.stage_watcher import watcher
 from sentinel.feedback.feedback_store import feedback_store
 from sentinel.impact import business_impact
+from sentinel.pipeline import handling
 from sentinel.resolution.policy_engine import policy_engine
 from sentinel.state import state
 from sentinel.telemetry.collector import collector
@@ -53,7 +54,7 @@ async def get_metrics():
         "auto_resolve_rate": round(m["auto_resolved"] / total_f * 100, 1),
         "escalation_rate":   round(m["escalated"] / total_f * 100, 1),
         "awaiting_operator": awaiting,
-        "in_flight":         sum(len(v) for v in state.in_flight.values()),
+        "in_flight":         sum(len(v) for v in state.in_flight.values()) + handling(),
         "early_warnings":    len(watcher.warnings),
         "feedback_stats":    feedback_store.get_stats(),
         "llm":               llm.status(),

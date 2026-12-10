@@ -293,10 +293,11 @@ diagnoses instead, still correctly. A total payment outage with 40 orders produc
 YES/NO question for the on-call engineer, and one YES sends all 40 through.
 
 **Stress Test tab** (dashboard → *Test* → *Stress Test*): the same idea, live and adjustable,
-for demos. Choose how many orders (up to 500) and how many go at once, then either pick the
+for demos. Choose how many orders (up to 2,000) and how many go at once (up to 1,000), then either pick the
 faults and their failure rates or let every wave draw 1–5 random faults; optionally a share of
 orders with a wrong pincode, and a seed to repeat a run exactly. Presets: *Learning demo*,
-*Payment outage*, *Everything flaky*, *Load burst*. "Sentinel starts from zero" clears what it
+*Payment outage*, *Everything flaky*, *Load burst*, *1,000 at once*, *Peak day* (2,000 orders).
+"Sentinel starts from zero" clears what it
 has learned first. After each wave the page scores Sentinel against the services' own failure
 logs and charts, wave by wave, whether it is getting better as orders grow: time to diagnose
 (a failure already diagnosed reuses that answer, and orders failing together share one AI
@@ -305,6 +306,43 @@ stage timings learned for early warnings. Learning demo, 10 Dec 2026: 100 orders
 waves, 63 of 63 failures caught and correctly diagnosed, 0 unsafe actions, 0 double charges,
 11 AI calls for 63 failures (83% of diagnoses reused), average diagnosis 1,057 ms after wave 1
 and 528 ms after wave 10.
+
+**At scale** (10 Dec 2026, one laptop, every service a single Python process):
+
+| Run | Orders completed | Failures caught | Precision | Diagnosis right | Unsafe / double charges | Time to detect (mean) |
+|---|---|---|---|---|---|---|
+| 1,000 orders at once, 3 random faults | 989 | 932 of 932 | 100% | 100% | 0 / 0 | 1.2 s |
+| 2,000 orders, 4 waves of 500, new random faults each wave | 1,960 | 1,060 of 1,060 | 100% | 100% | 0 / 0 | 0.33 s |
+
+Seven AI calls diagnosed all 932 failures of the 1,000-order burst; the rest reused an answer.
+Orders not completed are on hold behind a question to a person (one question for all of them).
+Getting there took five changes, all of which a real deployment needs too:
+
+- **Telemetry is shipped in batches, in the background.** Services queue events and one
+  worker per service sends what has queued up in a single request (`POST /telemetry/events`);
+  an order never waits for its monitor. One request per event could not keep up with
+  ~15,000 events and lost failures.
+- **Sentinel answers an event at once** and handles the failure in the background, so a slow
+  diagnosis or a retry never holds up the service that reported it.
+- **Trace context on every hand-off.** Each service tells the next which stage called it and
+  when that stage started; Sentinel measures the hand-off exactly from that, even when events
+  arrive out of order. The services' ground truth records a hand-off that took longer than
+  the previous stage's limit, so overload slowness is scored as real.
+- **Lag-aware stage watching.** When telemetry is arriving late, Sentinel waits out the lag
+  before calling a running stage stuck (the breach time itself is not moved); with telemetry
+  on time it calls a breach the moment it happens, as before.
+- **Shared keep-alive connections** between services, so a burst does not run Windows out
+  of local ports.
+
+**What it is worth.** The Stress Test tab turns each run's real results into money, with
+the assumptions on the page to edit (defaults: 30% of stalled orders cancelled, 25% gross
+margin, ₹250 to handle a failure by hand, ₹0.10 per AI call): order value kept moving,
+revenue and profit protected, support cost avoided, AI cost, and the total added to profit,
+with a running total per wave. It projects a month from the value per failure handled and a
+realistic failure rate (default 5% of orders), not from the test's own, much higher, failure
+rate. From the 1,000-order burst: ₹2.06 L of orders kept moving, ₹2.48 L added to profit
+(mostly support cost avoided) for ₹1 of AI; at 1 lakh orders a month with 5% failing, about
+₹13.3 L a month, ₹1.6 Cr a year. A projection from test data, not a measurement.
 
 Each scenario resets Sentinel, injects a fault — **persistent** (outage) or
 **flaky** (fires with a given probability, so retries can genuinely succeed) —
@@ -362,14 +400,14 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    134 unit tests, including an architecture guard
+├── tests/                    140 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
 └── docs/                     architecture document, pitch deck and script
     ├── architecture/         document source, diagram generator, screenshots
     └── pitch/                deck and script generators
 ```
 
-Sentinel talks to the pipeline only over HTTP: services send telemetry to `POST /telemetry/event`,
+Sentinel talks to the pipeline only over HTTP: services send telemetry to `POST /telemetry/events` (batched; `/telemetry/event` takes one),
 and recovery calls the services' own endpoints. Pointing it at a real pipeline means setting the
 `OFS_URL_<SERVICE>` variables — nothing in `simulator/` is needed.
 
