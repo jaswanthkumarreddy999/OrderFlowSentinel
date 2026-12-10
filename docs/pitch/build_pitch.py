@@ -398,7 +398,8 @@ def slide_how(prs):
         tiers[-1][1].append(k)
     tw = cw - 0.5
     big = {"Critical"}
-    size_of = lambda tier: (13, 11) if tier in big else (11, 9.5)      # title, response
+    def size_of(tier):                                      # (title, response) point sizes
+        return (13, 11) if tier in big else (11, 9.5)
     for t, a, _, tier in PROBLEMS:
         ts, rs = size_of(tier)
         assert name_width(t, ts) <= tw and name_width(a, rs, "calibri.ttf") <= tw, t
