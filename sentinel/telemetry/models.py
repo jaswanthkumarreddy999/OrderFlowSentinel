@@ -81,6 +81,8 @@ class RootCause(BaseModel):
     rule_action: Optional[ResolutionAction] = None     # what the rules suggested, for comparison
     fallback_reason: Optional[str] = None              # why the LLM wasn't used, if it wasn't
     replayed:    bool = False                          # a saved LLM answer, replayed (no live LLM)
+    cached:      bool = False                          # reused the diagnosis of the same failure
+                                                       # seen minutes ago (no new LLM call)
 
 
 class Resolution(BaseModel):

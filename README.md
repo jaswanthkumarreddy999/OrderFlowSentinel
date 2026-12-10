@@ -292,6 +292,20 @@ concurrent orders (mean 0.40 s); when Gemini hits its rate limit under load, the
 diagnoses instead, still correctly. A total payment outage with 40 orders produces **one**
 YES/NO question for the on-call engineer, and one YES sends all 40 through.
 
+**Stress Test tab** (dashboard → *Test* → *Stress Test*): the same idea, live and adjustable,
+for demos. Choose how many orders (up to 500) and how many go at once, then either pick the
+faults and their failure rates or let every wave draw 1–5 random faults; optionally a share of
+orders with a wrong pincode, and a seed to repeat a run exactly. Presets: *Learning demo*,
+*Payment outage*, *Everything flaky*, *Load burst*. "Sentinel starts from zero" clears what it
+has learned first. After each wave the page scores Sentinel against the services' own failure
+logs and charts, wave by wave, whether it is getting better as orders grow: time to diagnose
+(a failure already diagnosed reuses that answer, and orders failing together share one AI
+call), AI calls against answers reused, time to handle a failure, fixes it learned to stop, and
+stage timings learned for early warnings. Learning demo, 10 Dec 2026: 100 orders in 10 random
+waves, 63 of 63 failures caught and correctly diagnosed, 0 unsafe actions, 0 double charges,
+11 AI calls for 63 failures (83% of diagnoses reused), average diagnosis 1,057 ms after wave 1
+and 528 ms after wave 10.
+
 Each scenario resets Sentinel, injects a fault — **persistent** (outage) or
 **flaky** (fires with a given probability, so retries can genuinely succeed) —
 sends a batch of orders, then scores Sentinel against **ground truth**: every
@@ -348,7 +362,7 @@ OrderFlowSentinel/
 │   └── order_producer.py     optional background traffic: py -m simulator.order_producer
 ├── dashboard/                static operator UI (no build step)
 ├── evaluation/               evaluation harness, scored against ground truth
-├── tests/                    126 unit tests, including an architecture guard
+├── tests/                    131 unit tests, including an architecture guard
 ├── data/                     llm_memory.json (saved LLM answers, in git); sentinel.db (local only)
 └── docs/                     architecture document, pitch deck and script
     ├── architecture/         document source, diagram generator, screenshots

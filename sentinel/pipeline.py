@@ -6,6 +6,7 @@
 #   stage watcher ─┘ (stuck stages, predicted SLA breaches)     └▶ SQLite + audit trail
 
 import asyncio
+import time
 from typing import List
 
 from sentinel import notify, storage
@@ -78,7 +79,9 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
                   error_code=failure.error_code, message=failure.error_msg)
 
     # Diagnose — an LLM reads the order's event timeline; rules if unavailable
+    t_diag = time.time()
     rc = await llm_root_cause.analyse(failure, order_events)
+    incident["diagnosis_s"] = round(time.time() - t_diag, 3)
     state.push(state.root_causes, rc.model_dump(), state.RECENT_LIMIT)
     incident["root_cause"] = rc.model_dump()
     storage.audit(rc.source, "diagnosed", failure.order_id,
@@ -137,7 +140,6 @@ async def handle_failure(failure: DetectedFailure, order_events: List[OrderEvent
 
 def _page_on_outage(failure: DetectedFailure, window_s: float = 300):
     """Many orders hitting the same failure is an outage: tell the on-call engineer once."""
-    import time
     cutoff = time.time() - window_s
     same = {f["order_id"] for f in state.failures
             if f.get("service") == failure.service
@@ -201,6 +203,7 @@ def reset_all():
     watcher.reset()
     storage.clear_incidents()
     notify.clear()
+    llm_root_cause.forget_recent()
 
 
 def delete_order(order_id: str) -> int:

@@ -463,6 +463,60 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
 .scn-result .op-btn{margin-top:10px}
 .scn-err{padding:12px 14px;border-radius:10px;background:var(--bad-soft);border:1px solid rgba(244,63,94,.35);color:#FBD0D8;font-size:.78rem}
 @media (max-width:1100px){.scn-layout{grid-template-columns:1fr}.scn-story{grid-template-columns:1fr}}
+
+/* ── STRESS TEST ── */
+.st-layout{display:grid;grid-template-columns:minmax(330px,400px) 1fr;gap:18px;align-items:start}
+@media(max-width:1150px){.st-layout{grid-template-columns:1fr}}
+.st-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.st-preset{text-align:left;padding:10px 12px;border-radius:10px;border:1px solid var(--line-2);background:var(--inset);color:var(--text);cursor:pointer;transition:all .15s}
+.st-preset:hover{border-color:var(--brand);background:var(--surface-2)}
+.st-preset b{display:block;font-size:.78rem;font-family:var(--display);margin-bottom:3px}
+.st-preset span{font-size:.68rem;color:var(--muted);line-height:1.45}
+.st-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+.st-row3{grid-template-columns:1fr 1fr 1fr}
+.st-quick{display:flex;gap:6px;margin-top:6px}
+.st-quick button{flex:1;padding:4px 0;border-radius:7px;border:1px solid var(--line-2);background:transparent;color:var(--muted);font-size:.7rem;font-weight:600;cursor:pointer}
+.st-quick button:hover{color:var(--text);border-color:var(--brand)}
+.st-svc{margin-bottom:10px}
+.st-svc-name{font-size:.64rem;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-bottom:5px}
+.st-chips{display:flex;flex-wrap:wrap;gap:5px}
+.st-chip{padding:5px 9px;border-radius:999px;border:1px solid var(--line-2);background:transparent;color:var(--muted);font-size:.7rem;cursor:pointer;transition:all .12s}
+.st-chip:hover{color:var(--text)}
+.st-chip.on{border-color:var(--bad);background:var(--bad-soft);color:var(--text)}
+.st-chip.pool.on{border-color:var(--violet);background:var(--violet-soft)}
+.st-rate{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:.7rem;color:var(--muted)}
+.st-rate input{flex:1;accent-color:var(--bad)}
+.st-check{display:flex;gap:9px;align-items:flex-start;font-size:.74rem;color:var(--muted);line-height:1.5;margin:4px 0 14px}
+.st-check input{margin-top:3px;accent-color:var(--brand)}
+.st-actions{display:flex;gap:8px}
+.st-actions .send-btn{flex:1}
+.st-stop{padding:0 16px;border-radius:10px;border:1px solid var(--line-2);background:transparent;color:var(--muted);font-weight:700;cursor:pointer}
+.st-stop:not(:disabled):hover{color:var(--bad);border-color:var(--bad)}
+.st-stop:disabled{opacity:.4;cursor:not-allowed}
+.st-msg{font-size:.74rem;color:var(--warn);margin-top:10px;min-height:1em}
+.st-prog{height:6px;background:var(--inset);border-radius:6px;overflow:hidden;margin:10px 0 6px}
+.st-prog div{height:100%;background:var(--brand);transition:width .4s}
+.st-phase{font-size:.76rem;color:var(--muted)}
+.st-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+@media(max-width:1300px){.st-kpis{grid-template-columns:repeat(3,1fr)}}
+.st-kpis .kv{font-size:1.5rem}
+.st-sub{font-size:.68rem;color:var(--dim);margin-top:4px}
+.st-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.st-chart{position:relative;background:var(--inset);border:1px solid var(--line);border-radius:10px;padding:12px 12px 6px}
+.st-chart h4{font-family:var(--display);font-size:.76rem;font-weight:700;color:var(--text);margin-bottom:2px}
+.st-chart .st-cap{font-size:.66rem;color:var(--dim);margin-bottom:6px;min-height:2.2em;line-height:1.5}
+.st-chart svg{width:100%;max-width:440px;height:auto;display:block;margin:0 auto}
+.st-legend{display:flex;gap:14px;font-size:.68rem;color:var(--muted);margin:2px 0 4px}
+.st-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.st-tip{position:absolute;pointer-events:none;background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:7px 10px;font-size:.7rem;color:var(--text);white-space:nowrap;box-shadow:var(--shadow);display:none;z-index:5;line-height:1.55}
+.st-tip b{font-family:var(--display)}
+.st-learn{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}
+@media(max-width:900px){.st-learn{grid-template-columns:1fr}}
+.st-fact{padding:11px 13px;border-radius:10px;background:var(--inset);border:1px solid var(--line);font-size:.75rem;color:var(--muted);line-height:1.55}
+.st-fact b{color:var(--text)}
+.st-fact .st-big{font-family:var(--display);font-weight:700;color:var(--brand);font-size:.95rem}
+.st-ftag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.62rem;margin:1px 3px 1px 0;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.st-ftag b{color:var(--text);font-weight:600}
 </style>
 </head>
 <body>
@@ -511,6 +565,8 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
     <button class="nb" onclick="go(this,'feedback')"><span class="ni" data-i="trend"></span>Feedback Loop</button>
     <button class="nb" onclick="go(this,'audit')"><span class="ni" data-i="list"></span>Audit Trail</button>
     <button class="nb" onclick="go(this,'market')"><span class="ni" data-i="bars"></span>Market Context</button>
+    <div class="nav-label">Test</div>
+    <button class="nb" onclick="go(this,'stress')"><span class="ni" data-i="flask"></span>Stress Test<span class="nbadge" id="nb-stress"></span></button>
     <div class="side-foot">
       <b>Team Power House</b>
       Jatayu Season 6 · <span class="accent">Virtusa</span><br>Stage 2 Proof of Concept
@@ -981,6 +1037,95 @@ svg.i{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-
       </div>
     </div>
 
+    <!-- ═══ STRESS TEST ═══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-stress">
+      <div class="page-head"><div>
+        <div class="page-kicker">Test · Stress lab</div>
+        <h1 class="page-title">Stress test</h1>
+        <div class="page-desc">Send many orders in waves with several faults on at once, chosen by you or picked at random for every wave.
+          After each wave Sentinel is scored against the services' own failure logs, so you can watch it keep up, and get better, as the orders pile up.</div>
+      </div></div>
+      <div class="st-layout">
+        <div class="order-form">
+          <div class="form-title"><span data-i="flask"></span>Set up a run</div>
+          <div class="st-presets" id="st-presets"></div>
+          <div class="st-row">
+            <div class="field"><label>Orders</label><input type="number" id="st-orders" min="1" max="500" value="100">
+              <div class="st-quick"><button onclick="stSet('st-orders',20)">20</button><button onclick="stSet('st-orders',50)">50</button><button onclick="stSet('st-orders',100)">100</button><button onclick="stSet('st-orders',250)">250</button><button onclick="stSet('st-orders',500)">500</button></div></div>
+            <div class="field"><label>Orders per wave</label><input type="number" id="st-wave" min="1" max="100" value="10">
+              <div class="st-quick"><button onclick="stSet('st-wave',5)">5</button><button onclick="stSet('st-wave',10)">10</button><button onclick="stSet('st-wave',25)">25</button><button onclick="stSet('st-wave',50)">50</button></div></div>
+          </div>
+          <div class="seg" id="st-mode">
+            <button class="on" onclick="stMode('random')">Random faults every wave</button>
+            <button onclick="stMode('fixed')">Pick the faults</button>
+          </div>
+          <div id="st-random">
+            <div class="st-row st-row3">
+              <div class="field"><label>Faults at once</label><input type="number" id="st-min" min="0" max="5" value="1"></div>
+              <div class="field"><label>up to</label><input type="number" id="st-max" min="0" max="5" value="3"></div>
+              <div class="field"><label>Failure rate %</label><input type="text" id="st-rates" value="20-60"></div>
+            </div>
+            <div class="form-hint">Each wave draws new faults from the ones ticked below (at most one per service), each failing a random share of calls in that range.</div>
+          </div>
+          <div id="st-faults"></div>
+          <div class="st-row">
+            <div class="field"><label>Wrong pincode %</label><input type="number" id="st-pin" min="0" max="100" value="0"></div>
+            <div class="field"><label>Pause between waves (s)</label><input type="number" id="st-gap" min="0" max="30" step="0.5" value="1"></div>
+          </div>
+          <div class="st-row">
+            <div class="field"><label>Random seed (optional)</label><input type="text" id="st-seed" placeholder="same seed, same run"></div>
+            <div></div>
+          </div>
+          <label class="st-check"><input type="checkbox" id="st-fresh" checked>
+            <span><b style="color:var(--text)">Sentinel starts from zero.</b> Clears orders, learned timings, what it learned about fixes and recent AI answers first, so the charts show it learning. Needs the operator key.</span></label>
+          <div class="st-actions">
+            <button class="send-btn" id="st-start" onclick="startStress()"><span data-i="play"></span>Start stress test</button>
+            <button class="st-stop" id="st-stop" onclick="stopStress()" disabled>Stop</button>
+          </div>
+          <div class="st-msg" id="st-msg"></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+          <div class="panel">
+            <div class="ph"><div class="pt"><span data-i="activity"></span>Run</div><span id="st-runid" style="font-size:.72rem"></span></div>
+            <div class="pb">
+              <div class="st-phase" id="st-phase">No stress test yet. Pick a preset or set one up, then press Start.</div>
+              <div class="st-prog"><div id="st-bar" style="width:0"></div></div>
+              <div class="st-kpis" style="margin-top:14px">
+                <div class="kpi bl"><div class="kv" id="sk-done">–</div><div class="kl">Orders completed</div><div class="st-sub" id="sk-done-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sk-caught">–</div><div class="kl">Failures caught</div><div class="st-sub" id="sk-caught-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sk-fixed">–</div><div class="kl">Fixed automatically</div><div class="st-sub" id="sk-fixed-s"></div></div>
+                <div class="kpi ye"><div class="kv" id="sk-asked">–</div><div class="kl">Questions to people</div><div class="st-sub" id="sk-asked-s"></div></div>
+                <div class="kpi pu"><div class="kv" id="sk-ai">–</div><div class="kl">AI calls</div><div class="st-sub" id="sk-ai-s"></div></div>
+                <div class="kpi gr"><div class="kv" id="sk-unsafe">–</div><div class="kl">Unsafe actions</div><div class="st-sub" id="sk-unsafe-s"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="ph"><div class="pt"><span data-i="trend"></span>Is Sentinel getting better as orders grow?</div><span style="font-size:.72rem">one point per wave</span></div>
+            <div class="pb">
+              <div class="st-charts">
+                <div class="st-chart" id="stc-diag"><h4>Time to diagnose a failure</h4><div class="st-cap">Milliseconds. Falls as Sentinel reuses one AI answer for a failure it has already seen.</div><div class="st-legend"><span><i style="background:#8892B0;border-radius:50%"></i>Each wave</span><span><i style="background:#7B5CFF;height:3px;vertical-align:3px"></i>Average so far</span></div><div class="st-svg"></div><div class="st-tip"></div></div>
+                <div class="st-chart" id="stc-ai"><h4>AI calls vs answers reused</h4><div class="st-cap">Diagnoses per wave. New AI calls get rarer as it has seen more failures.</div>
+                  <div class="st-legend"><span><i style="background:#7B5CFF"></i>New AI call</span><span><i style="background:#0BA55A"></i>Reused answer</span></div><div class="st-svg"></div><div class="st-tip"></div></div>
+                <div class="st-chart" id="stc-handle"><h4>Time to handle a failure</h4><div class="st-cap">Seconds from detection to fixed or on hold. Falls when it stops repeating a fix that keeps failing.</div><div class="st-legend"><span><i style="background:#8892B0;border-radius:50%"></i>Each wave</span><span><i style="background:#7B5CFF;height:3px;vertical-align:3px"></i>Average so far</span></div><div class="st-svg"></div><div class="st-tip"></div></div>
+              </div>
+              <div class="st-learn" id="st-learn"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="ph"><div class="pt"><span data-i="list"></span>Wave by wave</div><span style="font-size:.72rem">scored against the services' own failure logs</span></div>
+            <div class="pb nop" style="overflow-x:auto">
+              <table class="otbl"><thead><tr><th>Wave</th><th>Faults on</th><th>Orders done</th><th>Failures caught</th><th>Diagnosis right</th><th>Fixed auto</th><th>Asked a person</th><th>Retries skipped</th><th>AI / reused</th><th>Diagnose</th><th>Handle</th></tr></thead>
+              <tbody id="st-rows"><tr><td colspan="11" style="color:var(--dim)">No waves yet</td></tr></tbody></table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </main>
 </div>
 
@@ -1003,6 +1148,7 @@ const ICONS = {
   alert:'<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><path d="M12 17h.01"/>',
   search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6z"/>',
+  flask:'<path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/>',
   zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
   trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
   shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="m9 12 2 2 4-4"/>',
@@ -1041,6 +1187,7 @@ function go(btn, tab) {
   if (tab === 'policy') loadPolicy();
   if (tab === 'market') loadMarket();
   if (tab === 'scenarios' && !SCN.length) loadScenarios();
+  if (tab === 'stress') loadStress();
 }
 
 // ── utils ──────────────────────────────────────────────────────────────────
@@ -2151,6 +2298,287 @@ setInterval(tick, 2000);
 loadInbox();
 setInterval(loadInbox, 2000);
 setInterval(tickCountdowns, 1000);
+
+// ── STRESS TEST ─────────────────────────────────────────────────────────────
+const ST_SVCS = ['oms','inventory','payment','provisioning','notification'];
+const ST_PRESETS = [
+  {label:'Learning demo', desc:'100 orders, 10 waves, 1–3 random faults each; starts from zero',
+   cfg:{orders:100, per_wave:10, mode:'random', min:1, max:3, rates:'20-60', pin:0, gap:1, fresh:true}},
+  {label:'Payment outage', desc:'40 orders; payment down, stock and SMS flaky. One question, not 40',
+   cfg:{orders:40, per_wave:10, mode:'fixed', picks:{payment:['payment_504',100], inventory:['inventory_503',30], notification:['notification_500',40]}, pin:0, gap:2, fresh:true}},
+  {label:'Everything flaky', desc:'60 orders; all five services fail 30% of calls',
+   cfg:{orders:60, per_wave:20, mode:'fixed', picks:{oms:['oms_500',30], inventory:['inventory_503',30], payment:['payment_504',30], provisioning:['provisioning_504',30], notification:['notification_500',30]}, pin:0, gap:1, fresh:true}},
+  {label:'Load burst', desc:'250 orders, 50 at once, 2–4 random faults, some wrong pincodes',
+   cfg:{orders:250, per_wave:50, mode:'random', min:2, max:4, rates:'10-30', pin:10, gap:0.5, fresh:true}},
+];
+let ST = {mode:'random', picks:{}, pool:new Set(), defaultPool:[], cat:null, timer:null, data:null};
+
+function stSet(id, v){ $(id).value = v; }
+function stMsg(t){ $('st-msg').textContent = t || ''; }
+const stFault = id => FAULTS.find(f => f.id === id) || {id, title:id, icon:'⚠️', svc:''};
+
+async function loadStress(){
+  if (!ST.cat) {
+    const c = await injectorApi('/stress/catalogue');
+    if (!c) { stMsg('The fault injector (port 8010) is not reachable. Start everything with py run.py.'); return; }
+    ST.cat = c.faults; ST.defaultPool = c.default_pool; ST.pool = new Set(c.default_pool);
+    $('st-presets').innerHTML = ST_PRESETS.map((p,i) => `<button class="st-preset" onclick="stPreset(${i})"><b>${esc(p.label)}</b><span>${esc(p.desc)}</span></button>`).join('');
+    renderStFaults();
+  }
+  pollStress();
+}
+
+function stMode(m){
+  ST.mode = m;
+  [...$('st-mode').children].forEach((b,i) => b.classList.toggle('on', (i===0) === (m==='random')));
+  $('st-random').style.display = m === 'random' ? '' : 'none';
+  renderStFaults();
+}
+
+function renderStFaults(){
+  if (!ST.cat) return;
+  const random = ST.mode === 'random';
+  $('st-faults').innerHTML = `<div class="field"><label>${random ? 'Faults it may pick from' : 'Faults to switch on (one per service)'}</label></div>` +
+    ST_SVCS.map(svc => {
+      const faults = ST.cat.filter(f => f.service === svc);
+      const pick = ST.picks[svc];
+      const chips = faults.map(f => {
+        const on = random ? ST.pool.has(f.id) : (pick && pick.id === f.id);
+        const info = stFault(f.id);
+        return `<button class="st-chip ${random ? 'pool' : ''} ${on ? 'on' : ''}" title="${esc(f.description)}" onclick="stToggle('${svc}','${f.id}')">${info.icon} ${esc(info.title)}</button>`;
+      }).join('');
+      const rate = !random && pick ? `<div class="st-rate">fails <input type="range" min="5" max="100" step="5" value="${pick.rate}" oninput="ST.picks['${svc}'].rate=+this.value;this.nextElementSibling.textContent=this.value+'%'"><span>${pick.rate}%</span> of calls</div>` : '';
+      return `<div class="st-svc"><div class="st-svc-name">${svc}</div><div class="st-chips">${chips}</div>${rate}</div>`;
+    }).join('');
+}
+
+function stToggle(svc, id){
+  if (ST.mode === 'random') { ST.pool.has(id) ? ST.pool.delete(id) : ST.pool.add(id); }
+  else if (ST.picks[svc] && ST.picks[svc].id === id) delete ST.picks[svc];
+  else ST.picks[svc] = {id, rate: ST.picks[svc] ? ST.picks[svc].rate : 50};
+  renderStFaults();
+}
+
+function stPreset(i){
+  const c = ST_PRESETS[i].cfg;
+  stSet('st-orders', c.orders); stSet('st-wave', c.per_wave); stSet('st-pin', c.pin); stSet('st-gap', c.gap);
+  $('st-fresh').checked = !!c.fresh;
+  if (c.mode === 'random') { stSet('st-min', c.min); stSet('st-max', c.max); stSet('st-rates', c.rates); ST.pool = new Set(ST.defaultPool); }
+  else { ST.picks = {}; Object.entries(c.picks).forEach(([svc,[id,rate]]) => ST.picks[svc] = {id, rate}); }
+  stMode(c.mode);
+  stMsg(`Preset loaded: ${ST_PRESETS[i].label}. Press Start.`);
+}
+
+function readStress(){
+  const num = (id, d) => { const v = parseFloat($(id).value); return isNaN(v) ? d : v; };
+  const r = ($('st-rates').value.match(/\d+/g) || ['20','60']).map(Number);
+  const lo = r[0], hi = r.length > 1 ? r[1] : r[0];
+  const seed = parseInt($('st-seed').value, 10);
+  const clampRate = v => Math.max(5, Math.min(100, v)) / 100;
+  return {
+    orders: Math.max(1, Math.min(500, Math.round(num('st-orders', 40)))),
+    per_wave: Math.max(1, Math.min(100, Math.round(num('st-wave', 10)))),
+    mode: ST.mode,
+    faults: Object.values(ST.picks).map(p => ({id:p.id, rate:p.rate/100})),
+    pool: [...ST.pool],
+    min_faults: Math.max(0, Math.min(5, Math.round(num('st-min', 1)))),
+    max_faults: Math.max(0, Math.min(5, Math.round(num('st-max', 3)))),
+    min_rate: clampRate(lo), max_rate: clampRate(hi),
+    wrong_pincode_pct: Math.max(0, Math.min(100, Math.round(num('st-pin', 0)))),
+    gap_s: Math.max(0, Math.min(30, num('st-gap', 1))),
+    seed: isNaN(seed) ? null : seed,
+  };
+}
+
+async function startStress(){
+  const cfg = readStress();
+  if (cfg.mode === 'fixed' && !cfg.faults.length) return stMsg('Pick at least one fault, or switch to random faults.');
+  if (cfg.mode === 'random' && !cfg.pool.length) return stMsg('Tick at least one fault for it to pick from.');
+  stMsg('');
+  $('st-start').disabled = true;
+  if ($('st-fresh').checked) {
+    const r = await postOp(`${SENTINEL}/reset`);
+    if (!r) { $('st-start').disabled = false; return stMsg('Not started: Sentinel was not reset (operator key needed).'); }
+  }
+  try {
+    const r = await fetch(`${INJECTOR}/stress/start`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(cfg)});
+    const d = await r.json();
+    if (!r.ok) { stMsg(typeof d.detail === 'string' ? d.detail : 'Could not start the run.'); $('st-start').disabled = false; return; }
+  } catch { stMsg('The fault injector (port 8010) is not reachable.'); $('st-start').disabled = false; return; }
+  pollStress();
+}
+
+async function stopStress(){ await post(`${INJECTOR}/stress/stop`); pollStress(); }
+
+async function pollStress(){
+  clearTimeout(ST.timer);
+  const d = await injectorApi('/stress/status');
+  if (d) { ST.data = d; renderStress(d); }
+  const visible = $('page-stress').classList.contains('on');
+  if (d && d.running) ST.timer = setTimeout(pollStress, 2000);
+  else if (visible) ST.timer = setTimeout(pollStress, 6000);
+}
+
+const stNum = v => v == null ? '–' : v.toLocaleString('en-IN');
+const stPct = (a, b) => b ? Math.round(a / b * 100) : null;
+
+function renderStress(d){
+  const running = !!d.running;
+  $('st-start').disabled = running;
+  $('st-stop').disabled = !running;
+  $('nb-stress').textContent = running ? '●' : '';
+  if (!d.run_id) return;
+  const t = d.totals || {}, waves = d.waves || [];
+  const nWaves = Math.ceil(d.total / (d.config?.per_wave || 1));
+  $('st-runid').textContent = `run ${d.run_id} · ${d.config.mode === 'random' ? 'random faults' : 'picked faults'} · ${nWaves} waves`;
+  $('st-phase').innerHTML = `${running ? '<b style="color:var(--brand)">Running</b> · ' : ''}${esc(d.phase)} · ${d.sent} of ${d.total} orders sent`;
+  $('st-bar').style.width = `${Math.round(d.sent / d.total * 100)}%`;
+  $('sk-done').textContent = `${stNum(t.completed)}/${stNum(t.orders)}`;
+  $('sk-done-s').textContent = 'activated end to end';
+  $('sk-caught').textContent = `${stNum(t.caught)}/${stNum(t.failures)}`;
+  $('sk-caught-s').textContent = t.failures ? `${stPct(t.caught, t.failures)}% of real failures` : 'no failures yet';
+  $('sk-fixed').textContent = stNum(t.fixed);
+  $('sk-fixed-s').textContent = t.caught ? `${stPct(t.fixed, t.caught)}% with nobody bothered` : '';
+  $('sk-asked').textContent = stNum(t.new_questions);
+  $('sk-asked-s').textContent = t.asked ? `covering ${t.asked} order${t.asked > 1 ? 's' : ''} on hold` : 'nobody needed';
+  $('sk-ai').textContent = stNum(t.ai_calls);
+  $('sk-ai-s').textContent = `${stNum(t.reused)} reused · ${stNum(t.rules)} by rules`;
+  $('sk-unsafe').textContent = stNum(t.unsafe);
+  $('sk-unsafe-s').textContent = `${stNum(t.double_charged)} double charges`;
+  $('sk-unsafe').parentElement.className = 'kpi ' + (t.unsafe || t.double_charged ? 're' : 'gr');
+
+  const ftags = fs => fs.length ? fs.map(f => `<span class="st-ftag">${stFault(f.id).icon} <b>${esc(stFault(f.id).title)}</b> ${Math.round(f.rate*100)}%</span>`).join('') : '<span style="color:var(--dim)">none</span>';
+  $('st-rows').innerHTML = waves.length ? waves.map(w => `<tr>
+      <td><b>${w.n}</b>${w.settled ? '' : ' <span class="ev-bdg eb-info">live</span>'}</td>
+      <td style="min-width:220px">${ftags(w.faults)}</td>
+      <td>${w.completed}/${w.orders}</td>
+      <td>${w.caught}/${w.failures}</td>
+      <td>${w.diagnosis_correct_pct == null ? '–' : w.diagnosis_correct_pct + '%'}</td>
+      <td>${w.fixed}</td>
+      <td>${w.asked}${w.new_questions ? ` <span style="color:var(--dim)">(${w.new_questions} new q)</span>` : ''}</td>
+      <td>${w.skipped_retries || '–'}</td>
+      <td>${w.ai_calls} / ${w.reused}</td>
+      <td>${w.diagnosis_ms == null ? '–' : stNum(w.diagnosis_ms) + ' ms'}</td>
+      <td>${w.handle_s == null ? '–' : w.handle_s + ' s'}</td></tr>`).join('')
+    : '<tr><td colspan="11" style="color:var(--dim)">Waiting for the first wave…</td></tr>';
+
+  stLine('stc-diag', waves, 'diagnosis_ms', v => `${stNum(Math.round(v))} ms`);
+  stStack('stc-ai', waves);
+  stLine('stc-handle', waves, 'handle_s', v => `${(+v).toFixed(2)} s`);
+  renderStLearn(waves, t);
+}
+
+function renderStLearn(waves, t){
+  const done = waves.filter(w => w.settled);
+  if (!done.length) { $('st-learn').innerHTML = ''; return; }
+  const first = done.find(w => w._avg_diagnosis_ms != null), last = [...done].reverse().find(w => w._avg_diagnosis_ms != null);
+  const facts = [];
+  if (first && last && last.n !== first.n) {
+    const a = first._avg_diagnosis_ms, b = last._avg_diagnosis_ms, x = b ? a / b : null;
+    facts.push(`<span class="st-big">${stNum(Math.round(a))} → ${stNum(Math.round(b))} ms</span><br><b>Average diagnosis</b> after wave ${first.n} and after wave ${last.n}${x && x >= 1.2 ? ` (${x.toFixed(1)}× faster)` : ''}: a failure it has already diagnosed reuses that answer instead of asking the AI again.`);
+  }
+  const diagd = t.ai_calls + t.reused + t.rules;
+  if (diagd) facts.push(`<span class="st-big">${stNum(t.ai_calls)} AI calls for ${stNum(diagd)} failures</span><br><b>${stPct(t.reused, diagd)}% of diagnoses reused</b> an earlier answer: cheaper and faster the more orders it sees.`);
+  const lastL = [...done].reverse().find(w => w.learned)?.learned;
+  if (lastL && lastL.stopped_fixes.length) facts.push(`<span class="st-big">${stNum(t.skipped_retries)} retries skipped</span><br><b>It learned</b> that ${lastL.stopped_fixes.map(esc).join(', ')} kept failing, so it stopped repeating it and went straight to a person.`);
+  else facts.push(`<span class="st-big">Every fix kept working</span><br>No automatic fix failed three times in a row, so Sentinel kept trusting all of them.`);
+  if (lastL && lastL.stages_learned != null) facts.push(`<span class="st-big">${lastL.stages_learned} of 5 stages learned</span><br><b>Normal timings</b> learned from healthy orders, which switch on early warnings before an SLA is missed.`);
+  $('st-learn').innerHTML = facts.map(f => `<div class="st-fact">${f}</div>`).join('');
+}
+
+// Small-multiple charts: one measure each, one axis, hover a wave for details
+const ST_W = 340, ST_H = 150, ST_PAD = {l:38, r:10, t:10, b:24};
+function stFrame(n, max, fmtTick){
+  const iw = ST_W - ST_PAD.l - ST_PAD.r, ih = ST_H - ST_PAD.t - ST_PAD.b;
+  const x = i => ST_PAD.l + (n === 1 ? iw / 2 : i * iw / (n - 1));
+  const y = v => ST_PAD.t + ih - (max ? v / max * ih : 0);
+  let g = '';
+  [0, .5, 1].forEach(f => {
+    const v = max * f, yy = y(v);
+    g += `<line x1="${ST_PAD.l}" x2="${ST_W - ST_PAD.r}" y1="${yy}" y2="${yy}" stroke="#222B4D" stroke-width="1"/>`;
+    g += `<text x="${ST_PAD.l - 6}" y="${yy + 3}" text-anchor="end" font-size="9" fill="#5E6888">${fmtTick(v)}</text>`;
+  });
+  return {x, y, iw, ih, g};
+}
+function stTicksX(n, x){
+  const step = Math.max(1, Math.ceil(n / 10));
+  let s = '';
+  for (let i = 0; i < n; i += step) s += `<text x="${x(i)}" y="${ST_H - 8}" text-anchor="middle" font-size="9" fill="#5E6888">W${i + 1}</text>`;
+  return s;
+}
+function stNice(v){ if (!v) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return [1,2,2.5,5,10].map(m => m*p).find(m => m >= v); }
+function stHover(id, waves, html){
+  const box = $(id), tip = box.querySelector('.st-tip');
+  box.querySelectorAll('.st-hit').forEach(r => {
+    r.onmouseenter = () => {
+      const w = waves[+r.dataset.i];
+      tip.innerHTML = html(w); tip.style.display = 'block';
+      const svg = box.querySelector('svg').getBoundingClientRect(), bb = box.getBoundingClientRect();
+      const px = svg.left - bb.left + (+r.dataset.cx) / ST_W * svg.width;
+      tip.style.left = Math.min(Math.max(px - tip.offsetWidth / 2, 4), bb.width - tip.offsetWidth - 4) + 'px';
+      tip.style.top = '40px';
+      box.querySelectorAll('.st-cross').forEach(c => c.style.opacity = c.dataset.i === r.dataset.i ? 1 : 0);
+    };
+    r.onmouseleave = () => { tip.style.display = 'none'; box.querySelectorAll('.st-cross').forEach(c => c.style.opacity = 0); };
+  });
+}
+const stFaultLine = w => w.faults.length ? w.faults.map(f => `${esc(stFault(f.id).title)} ${Math.round(f.rate*100)}%`).join(', ') : 'no faults';
+function stEmpty(id, txt){ $(id).querySelector('.st-svg').innerHTML = `<div style="height:110px;display:grid;place-items:center;font-size:.72rem;color:var(--dim)">${txt}</div>`; }
+
+function stLine(id, waves, key, fmt){
+  // Each wave as a dot; the line is the average over every failure so far, which
+  // shows the trend through waves that bring new kinds of failure
+  let sum = 0, cnt = 0;
+  const pts = [];
+  waves.forEach((w, i) => {
+    if (w[key] == null) return;
+    const k = Math.max(1, w.caught || 1);
+    sum += w[key] * k; cnt += k;
+    pts.push({i, v: w[key], avg: Math.round(sum / cnt * 100) / 100});
+  });
+  waves.forEach((w, i) => { const p = pts.find(q => q.i === i); w['_avg_' + key] = p ? p.avg : null; });
+  if (!pts.length) return stEmpty(id, 'Appears after the first wave');
+  const n = waves.length, max = stNice(Math.max(...pts.map(p => p.v)));
+  const f = stFrame(n, max, v => key === 'diagnosis_ms' ? (v >= 1000 ? +(v/1000).toFixed(1) + 'k' : Math.round(v)) : +v.toFixed(1));
+  const d = pts.map((p, k) => `${k ? 'L' : 'M'}${f.x(p.i).toFixed(1)},${f.y(p.avg).toFixed(1)}`).join(' ');
+  let s = f.g + stTicksX(n, f.x);
+  pts.forEach(p => s += `<circle cx="${f.x(p.i)}" cy="${f.y(p.v)}" r="4" fill="#8892B0" stroke="#0E1430" stroke-width="2"/>`);
+  s += `<path d="${d}" fill="none" stroke="#7B5CFF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const lastP = pts[pts.length - 1];
+  s += `<circle cx="${f.x(lastP.i)}" cy="${f.y(lastP.avg)}" r="4" fill="#7B5CFF" stroke="#0E1430" stroke-width="2"/>`;
+  s += `<text x="${Math.min(f.x(lastP.i), ST_W - ST_PAD.r - 2)}" y="${Math.max(f.y(lastP.avg) - 8, 9)}" text-anchor="${pts.length > 1 ? 'end' : 'middle'}" font-size="10" font-weight="700" fill="#E8EBF4">${fmt(lastP.avg)}</text>`;
+  const colW = n === 1 ? f.iw : f.iw / (n - 1);
+  waves.forEach((w, i) => {
+    s += `<line class="st-cross" data-i="${i}" x1="${f.x(i)}" x2="${f.x(i)}" y1="${ST_PAD.t}" y2="${ST_H - ST_PAD.b}" stroke="#5E6888" stroke-dasharray="3 3" style="opacity:0"/>`;
+    s += `<rect class="st-hit" data-i="${i}" data-cx="${f.x(i)}" x="${f.x(i) - colW/2}" y="0" width="${colW}" height="${ST_H}" fill="transparent"/>`;
+  });
+  $(id).querySelector('.st-svg').innerHTML = `<svg viewBox="0 0 ${ST_W} ${ST_H}" role="img" aria-label="${esc($(id).querySelector('h4').textContent)} per wave">${s}</svg>`;
+  stHover(id, waves, w => `<b>Wave ${w.n}</b><br>this wave: ${w[key] == null ? 'no failures' : fmt(w[key])}${w['_avg_' + key] == null ? '' : `<br>average so far: <b>${fmt(w['_avg_' + key])}</b>`}<br>${w.failures} failures in ${w.orders} orders<br><span style="color:var(--muted)">${stFaultLine(w)}</span>`);
+}
+
+function stStack(id, waves){
+  if (!waves.some(w => w.ai_calls + w.reused)) return stEmpty(id, 'Appears after the first failure');
+  const n = waves.length, max = stNice(Math.max(...waves.map(w => w.ai_calls + w.reused)));
+  const f = stFrame(n, max, v => Math.round(v));
+  const slot = f.iw / n, bw = Math.max(4, Math.min(26, slot * 0.6));
+  const bx = i => ST_PAD.l + slot * i + slot / 2;
+  const top = (x, y, w, h, c) => { if (h <= 0) return ''; const r = Math.min(4, w / 2, h);
+    return `<path d="M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z" fill="${c}"/>`; };
+  let s = f.g;
+  waves.forEach((w, i) => {
+    const x = bx(i) - bw / 2, base = f.y(0);
+    const hA = base - f.y(w.ai_calls), hR = base - f.y(w.reused);
+    if (hA && hR) s += `<rect x="${x}" y="${base - hA}" width="${bw}" height="${hA}" fill="#7B5CFF"/>` + top(x, base - hA - 2 - hR, bw, hR, '#0BA55A');
+    else if (hR) s += top(x, base - hR, bw, hR, '#0BA55A');
+    else if (hA) s += top(x, base - hA, bw, hA, '#7B5CFF');
+    s += `<rect class="st-cross" data-i="${i}" x="${bx(i) - slot/2 + 1}" y="${ST_PAD.t}" width="${slot - 2}" height="${f.ih}" fill="rgba(255,255,255,.04)" style="opacity:0;pointer-events:none"/>`;
+    s += `<rect class="st-hit" data-i="${i}" data-cx="${bx(i)}" x="${bx(i) - slot/2}" y="0" width="${slot}" height="${ST_H}" fill="transparent"/>`;
+  });
+  const step = Math.max(1, Math.ceil(n / 10));
+  for (let i = 0; i < n; i += step) s += `<text x="${bx(i)}" y="${ST_H - 8}" text-anchor="middle" font-size="9" fill="#5E6888">W${i + 1}</text>`;
+  $(id).querySelector('.st-svg').innerHTML = `<svg viewBox="0 0 ${ST_W} ${ST_H}" role="img" aria-label="AI calls and reused answers per wave">${s}</svg>`;
+  stHover(id, waves, w => `<b>Wave ${w.n}</b><br><span style="color:#A899FF">■</span> ${w.ai_calls} new AI call${w.ai_calls === 1 ? '' : 's'}<br><span style="color:#2BC97A">■</span> ${w.reused} reused answer${w.reused === 1 ? '' : 's'}${w.rules ? `<br>${w.rules} by rules` : ''}`);
+}
 
 // Deep links: #<tab> opens that tab (e.g. #scenarios, #rootcause, #audit);
 // #scenarios/<id> also selects that scenario (e.g. #scenarios/out_of_stock).

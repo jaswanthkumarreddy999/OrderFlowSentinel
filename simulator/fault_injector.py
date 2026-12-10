@@ -8,10 +8,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from simulator.config import SERVICE_URLS, FAULTABLE_SERVICES
 from simulator.demo_api import router as demo_router
+from simulator.stress_api import router as stress_router
 
 app = FastAPI(title="Fault Injector")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.include_router(demo_router)   # live scenario walkthroughs for the dashboard
+app.include_router(stress_router) # the Stress Lab: many orders, several faults at once
 
 # All injectable fault scenarios
 SCENARIOS = {

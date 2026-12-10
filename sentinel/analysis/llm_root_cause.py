@@ -12,6 +12,7 @@
 #      replayed (sentinel/llm_memory.py); with none saved, the rule-based
 #      knowledge base answers instead.
 
+import asyncio
 import re
 import time
 from typing import List
@@ -84,6 +85,14 @@ SCHEMA = {
 # when one outage hits many orders (each order still gets its own record).
 _CACHE_TTL_S = 600
 _cache: dict = {}
+# A diagnosis already being asked for: orders with the same failure arriving at the
+# same moment wait for that one answer instead of each calling the LLM.
+_pending: dict = {}
+
+
+def forget_recent():
+    """Drop reused diagnoses (on reset), so Sentinel starts from zero."""
+    _cache.clear()
 
 
 def _signature(f: DetectedFailure) -> tuple:
@@ -145,8 +154,29 @@ async def analyse(failure: DetectedFailure, events: List[OrderEvent]) -> RootCau
     sig = _signature(failure)
     hit = _cache.get(sig)
     if hit and time.time() - hit[0] < _CACHE_TTL_S:
-        return hit[1].model_copy(update={"order_id": failure.order_id})
+        return hit[1].model_copy(update={"order_id": failure.order_id, "cached": True})
+    if sig in _pending:                      # the same failure is being diagnosed right now
+        rc = await asyncio.shield(_pending[sig])
+        if rc.source != "rules":
+            return rc.model_copy(update={"order_id": failure.order_id, "cached": True})
+        return _from_rules(rules, rc.fallback_reason or "LLM unavailable")
 
+    future = asyncio.get_running_loop().create_future()
+    _pending[sig] = future
+    try:
+        rc = await _ask_llm(failure, events, rules, sig)
+    except BaseException as e:
+        future.set_result(_from_rules(rules, f"{type(e).__name__}: {e}"))
+        raise
+    finally:
+        _pending.pop(sig, None)
+    if not future.done():
+        future.set_result(rc)
+    return rc
+
+
+async def _ask_llm(failure: DetectedFailure, events: List[OrderEvent], rules: RootCause,
+                   sig: tuple) -> RootCause:
     try:
         data = await llm.structured(SYSTEM_PROMPT, _prompt(failure, events, rules), SCHEMA)
     except llm.LLMUnavailable as e:
